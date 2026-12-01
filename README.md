@@ -163,6 +163,17 @@ are `patient` (public sign-up), `doctor` and `admin` (assigned by an admin).
   `http://localhost:3000`.
 - **Pages:** `/sign-in`, `/sign-up` (patients only) and `/account` (any signed-in user: profile,
   change password, sign out). Signed-out visitors are sent to sign in; wrong roles get a 403 page.
+- **Forgot password:** `/forgot-password` emails a link (`lib/auth/password-reset.ts`, through
+  Resend) to `/reset-password#token=…`, where the person chooses a new password.
+  - The token is in the URL fragment, so it never reaches the server's request logs. It's stored
+    only as a SHA-256 hash (`verification.storeIdentifier: "hashed"`), works once, and expires
+    after 30 minutes (`siteConfig.auth.passwordResetMinutes`).
+  - The answer is the same whether or not the email has an account. The email is sent after the
+    response, so timing doesn't tell either.
+  - Limited to 10 requests a minute per visitor, and 3 emails an hour per account.
+  - A reset signs out every session, and emails a "your password was changed" notice.
+  - Nothing is ever sent to reserved test domains such as `example.test`
+    (`lib/email/addresses.ts`).
 - **Patients** see `/account/bookings` (upcoming, with cancel) and `/account/consultations` (past).
   Only bookings made while signed in are linked to the account (`patient_user_id`); guest bookings
   are never matched by email, since emails aren't verified. Another patient's booking is a 404.

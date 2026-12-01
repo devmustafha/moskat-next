@@ -10,10 +10,11 @@
  * Uses the owner DATABASE_URL from .env for setup, so it must point at the database behind
  * `--base-url`. It refuses to run against production (DATABASE_URL_MAIN, or PRODUCTION_URL if set).
  * When the site can issue Agora tokens, it also checks the call's attendance, status and "End for
- * both" endpoints. It runs the daily maintenance job once, and ends by tripping the sign-in rate
- * limit, which blocks sign-in from this machine for a minute.
+ * both" endpoints, and the password reset flow (with tokens it creates itself, as no email is read).
+ * It runs the daily maintenance job once, and ends by tripping the sign-in rate limit, which blocks
+ * sign-in from this machine for a minute.
  */
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
 import { Client } from "pg";
 import { withDb } from "@/lib/db/client";
@@ -414,6 +415,49 @@ try {
     check('sign-up with "role":"admin" never creates an admin', (res.status === 400 && !row) || (res.status === 200 && row?.role === "patient"), `${res.status} ${row?.role ?? "no account"}`);
   }
 
+  // Password reset, on an account of its own (a reset signs out every session it has).
+  {
+    const R = new Visitor();
+    const resetEmail = emailOf("reset");
+    const signedUp = await R.post("/api/auth/sign-up/email", { name: `Check Reset ${run}`, email: resetEmail, password });
+    const resetId = ((await signedUp.json()) as { user: { id: string } }).user.id;
+
+    const known = await new Visitor().post("/api/auth/request-password-reset", { email: resetEmail });
+    const unknown = await new Visitor().post("/api/auth/request-password-reset", { email: emailOf("nobody") });
+    const [knownBody, unknownBody] = [await known.text(), await unknown.text()];
+    check("reset: the same answer for a known and an unknown email", known.status === 200 && unknown.status === 200 && knownBody === unknownBody, `${known.status}/${unknown.status}`);
+    const stored = await sql<{ identifier: string }>("select identifier from verifications where value = $1", [resetId]);
+    check("reset: the link is stored hashed (no token in the database)", stored.length === 1 && !stored[0].identifier.startsWith("reset-password:"), `${stored.length} rows`);
+
+    // Links with tokens we know: Better Auth stores base64url(SHA-256("reset-password:" + token)).
+    const makeLink = async (minutes: number) => {
+      const token = randomBytes(18).toString("base64url");
+      const identifier = createHash("sha256").update(`reset-password:${token}`).digest("base64url");
+      await sql("insert into verifications (identifier, value, expires_at) values ($1, $2, now() + make_interval(mins => $3))", [identifier, resetId, minutes]);
+      return token;
+    };
+    const resetWith = async (token: string, newPassword: string) => (await new Visitor().post("/api/auth/reset-password", { token, newPassword })).status;
+    const newPassword = randomBytes(12).toString("base64url");
+
+    let status = await resetWith(await makeLink(-1), newPassword);
+    check("reset: an expired link is refused", status === 400, `${status}`);
+    status = await resetWith("not-a-real-token", newPassword);
+    check("reset: an unknown token is refused", status === 400, `${status}`);
+    const token = await makeLink(30);
+    status = await resetWith(token, "short");
+    check("reset: a password under the minimum is refused", status === 400, `${status}`);
+    status = await resetWith(token, newPassword);
+    check("reset: a valid link sets the new password", status === 200, `${status}`);
+    status = await resetWith(token, `${newPassword}x`);
+    check("reset: the link works only once", status === 400, `${status}`);
+
+    const r = await page(R, "/account");
+    check("reset: the account's existing sessions are signed out", r.status >= 300 && r.status < 400 && r.location?.startsWith("/sign-in") === true, `${r.status} ${r.location}`);
+    const oldStatus = (await new Visitor().post("/api/auth/sign-in/email", { email: resetEmail, password })).status;
+    const newStatus = (await new Visitor().post("/api/auth/sign-in/email", { email: resetEmail, password: newPassword })).status;
+    check("reset: the old password stops working and the new one works", oldStatus === 401 && newStatus === 200, `old ${oldStatus}, new ${newStatus}`);
+  }
+
   // Sessions.
   {
     // Role change applies on the next request (no cookie cache).
@@ -502,6 +546,7 @@ try {
     await sql(`delete from payments where booking_id in (${mine})`, prefix);
     await sql("delete from consultation_bookings where reference like $1", prefix);
     await sql("update doctors set user_id = null where slug = any($1)", [linkedSlugs]);
+    await sql("delete from verifications where value in (select id::text from users where email like $1)", [`check-${run}-%@example.test`]);
     await sql("delete from users where email like $1", [`check-${run}-%@example.test`]);
   } catch (error) {
     console.log(`\nCleanup failed (${(error as { code?: string }).code ?? "error"}): remove check-${run}-* users and CHK-${run.slice(-5).toUpperCase()}* bookings by hand.`);

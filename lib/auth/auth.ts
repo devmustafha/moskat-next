@@ -17,6 +17,20 @@ export type AuthConfig = {
   secret: string;
   /** See lib/auth/password.ts. Validated there. */
   pepper: string;
+  /**
+   * Emails for "forgot password" (lib/auth/password-reset.ts, server-only). Scripts leave it out,
+   * which turns password reset off for them.
+   */
+  passwordReset?: PasswordResetHooks;
+};
+
+type ResetUser = { id: string; name: string; email: string };
+
+export type PasswordResetHooks = {
+  /** Email `user` a link with `token`. Must not wait for the email (it would reveal who has an account). */
+  sendLink(user: ResetUser, token: string): void;
+  /** Tell `user` their password was just reset. */
+  notifyChanged(user: ResetUser): void;
 };
 
 /** Admin endpoints an admin may not use on their own account (no self-demotion or lock-out). */
@@ -49,7 +63,18 @@ export function createAuth(db: Db, config: AuthConfig) {
       minPasswordLength: rules.minPasswordLength,
       maxPasswordLength: rules.maxPasswordLength,
       password: hasher,
+      // Forgot password: single-use links that expire, and a reset signs out every session.
+      resetPasswordTokenExpiresIn: rules.passwordResetMinutes * 60,
+      revokeSessionsOnPasswordReset: true,
+      ...(config.passwordReset && {
+        sendResetPassword: async ({ user, token }: { user: ResetUser; token: string }) => config.passwordReset!.sendLink(user, token),
+        onPasswordReset: async ({ user }: { user: ResetUser }) => config.passwordReset!.notifyChanged(user),
+      }),
     },
+
+    // Tokens (password reset links) are stored as SHA-256 hashes, so a database leak exposes no
+    // working link.
+    verification: { storeIdentifier: "hashed" },
 
     session: {
       expiresIn: rules.idleTimeoutHours * 60 * 60,
@@ -70,6 +95,8 @@ export function createAuth(db: Db, config: AuthConfig) {
         "/sign-in/email": { window: 60, max: rules.attemptsPerMinute },
         "/sign-up/email": { window: 60, max: rules.attemptsPerMinute },
         "/change-password": { window: 60, max: rules.attemptsPerMinute },
+        "/request-password-reset": { window: 60, max: rules.attemptsPerMinute },
+        "/reset-password": { window: 60, max: rules.attemptsPerMinute },
       },
     },
 

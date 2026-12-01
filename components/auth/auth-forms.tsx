@@ -11,7 +11,7 @@ const { minPasswordLength, maxPasswordLength } = siteConfig.auth;
 type AuthError = { status?: number; code?: string; message?: string } | null;
 
 /** Messages people can act on. Never says whether an email has an account when signing in. */
-function describeError(error: AuthError, action: "sign-in" | "sign-up" | "change-password") {
+function describeError(error: AuthError, action: "sign-in" | "sign-up" | "change-password" | "reset-password") {
   if (!error) return "Something went wrong. Please try again.";
   if (error.status === 429) return "Too many attempts. Please wait a minute and try again.";
   if (error.code === "BANNED_USER") return "This account can’t sign in. Please contact the hospital.";
@@ -20,6 +20,9 @@ function describeError(error: AuthError, action: "sign-in" | "sign-up" | "change
     return "An account with this email already exists. Sign in instead.";
   }
   if (action === "change-password" && error.code === "INVALID_PASSWORD") return "Your current password is incorrect.";
+  if (action === "reset-password" && (error.code === "INVALID_TOKEN" || error.code === "USER_NOT_FOUND")) {
+    return "This link has expired or has already been used. Ask for a new one below.";
+  }
   if (error.code === "PASSWORD_TOO_SHORT") return `Use at least ${minPasswordLength} characters.`;
   if (error.code === "PASSWORD_TOO_LONG") return `Use at most ${maxPasswordLength} characters.`;
   if (error.code?.includes("EMAIL")) return "Please enter a valid email address.";
@@ -93,6 +96,9 @@ export function SignInForm({ next }: { next: string }) {
       <Field label="Password">
         <input name="password" type="password" autoComplete="current-password" required maxLength={maxPasswordLength} className="field" />
       </Field>
+      <Link href="/forgot-password" className="link -mt-2 justify-self-start text-caption">
+        Forgot your password?
+      </Link>
       <Button type="submit" disabled={pending || !hydrated} className="justify-between">
         {pending ? "Signing in…" : "Sign in"}
       </Button>
@@ -233,5 +239,154 @@ export function SignOutButton() {
     <Button variant="outline" withIcon={false} onClick={signOut} disabled={pending}>
       {pending ? "Signing out…" : "Sign out"}
     </Button>
+  );
+}
+
+/**
+ * "Forgot password": asks for a reset link. The answer is the same whether or not the email has
+ * an account, so the page never reveals who is registered.
+ */
+export function ForgotPasswordForm() {
+  const hydrated = useHydrated();
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [sentTo, setSentTo] = useState<string | null>(null);
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const email = String(new FormData(event.currentTarget).get("email") ?? "").trim();
+    setPending(true);
+    setError(null);
+    const { error } = await authClient.requestPasswordReset({ email });
+    setPending(false);
+    // An unknown email is answered like a known one (200), so any error here is about the request itself.
+    if (error) {
+      setError(error.status === 400 ? "Please enter a valid email address." : describeError(error, "reset-password"));
+      return;
+    }
+    setSentTo(email);
+  }
+
+  if (sentTo) {
+    return (
+      <div role="status" className="grid gap-3 text-small">
+        <p className="font-medium text-ink">Check your email</p>
+        <p className="text-ink-muted">
+          If there’s an account for <span className="font-medium text-ink">{sentTo}</span>, we’ve sent it a link to choose a new password. The link works once,
+          for {siteConfig.auth.passwordResetMinutes} minutes.
+        </p>
+        <p className="text-ink-muted">Nothing after a few minutes? Check your spam folder, or make sure it’s the email you signed up with.</p>
+        <button type="button" className="link justify-self-start" onClick={() => setSentTo(null)}>
+          Use a different email
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <form method="post" onSubmit={onSubmit} className="grid gap-5">
+      <FormError message={error} />
+      <Field label="Email">
+        <input name="email" type="email" autoComplete="email" required maxLength={254} className="field" />
+      </Field>
+      <Button type="submit" disabled={pending || !hydrated} className="justify-between">
+        {pending ? "Sending…" : "Email me a reset link"}
+      </Button>
+    </form>
+  );
+}
+
+/**
+ * Choose a new password from an emailed link (/reset-password#token=…). The token is read from
+ * the URL fragment, which never reaches the server, then removed from the address bar. A
+ * successful reset signs out every session, so the person signs in again with the new password.
+ */
+export function ResetPasswordForm() {
+  const hydrated = useHydrated();
+  // undefined: not read yet (before hydration); null: the link had no token.
+  const [token, setToken] = useState<string | null | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [done, setDone] = useState(false);
+
+  useEffect(() => {
+    const value = new URLSearchParams(window.location.hash.slice(1)).get("token");
+    setToken(value && /^[A-Za-z0-9_-]{8,128}$/.test(value) ? value : null);
+    if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
+  }, []);
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token) return;
+    const form = new FormData(event.currentTarget);
+    const newPassword = String(form.get("newPassword") ?? "");
+    if (newPassword !== form.get("confirmPassword")) {
+      setError("The passwords don’t match.");
+      return;
+    }
+    setPending(true);
+    setError(null);
+    const { error } = await authClient.resetPassword({ newPassword, token });
+    setPending(false);
+    if (error) {
+      setError(describeError(error, "reset-password"));
+      return;
+    }
+    setDone(true);
+  }
+
+  if (done) {
+    return (
+      <div role="status" className="grid gap-3 text-small">
+        <p className="font-medium text-ink">Your password has been changed</p>
+        <p className="text-ink-muted">For your security, you’ve been signed out on every device. Sign in with your new password.</p>
+        {/* A full page load, so the header no longer shows the old session. */}
+        <a href="/sign-in" className="link justify-self-start">
+          Sign in
+        </a>
+      </div>
+    );
+  }
+
+  if (token === null) {
+    return (
+      <div role="alert" className="grid gap-3 text-small">
+        <p className="font-medium text-ink">This link doesn’t work</p>
+        <p className="text-ink-muted">
+          It may be incomplete, or it was already opened and the page reloaded. Reset links work once, for {siteConfig.auth.passwordResetMinutes} minutes.
+        </p>
+        <Link href="/forgot-password" className="link justify-self-start">
+          Ask for a new link
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <form method="post" onSubmit={onSubmit} className="grid gap-5">
+      <FormError message={error} />
+      {error?.startsWith("This link has expired") && (
+        <Link href="/forgot-password" className="link -mt-2 justify-self-start text-small">
+          Ask for a new link
+        </Link>
+      )}
+      <Field label="New password" hint={`At least ${minPasswordLength} characters. A short phrase is easier to remember.`}>
+        <input
+          name="newPassword"
+          type="password"
+          autoComplete="new-password"
+          required
+          minLength={minPasswordLength}
+          maxLength={maxPasswordLength}
+          className="field"
+        />
+      </Field>
+      <Field label="Repeat new password">
+        <input name="confirmPassword" type="password" autoComplete="new-password" required maxLength={maxPasswordLength} className="field" />
+      </Field>
+      <Button type="submit" disabled={pending || !hydrated || !token} className="justify-between">
+        {pending ? "Saving…" : "Save new password"}
+      </Button>
+    </form>
   );
 }
