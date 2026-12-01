@@ -1,3 +1,4 @@
+import { escapeHtml } from "@/lib/email/html";
 import type { Mailer } from "@/lib/email/resend";
 import { formatPrice, formatSlot } from "@/lib/format";
 import { siteConfig } from "@/lib/site";
@@ -15,10 +16,6 @@ type EmailBooking = {
   patientEmail: string;
   doctor: { name: string; specialty: string; timeZone: string };
 };
-
-function escapeHtml(value: string) {
-  return value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
-}
 
 function layout(heading: string, paragraphs: string[], link?: { href: string; label: string }) {
   const body = paragraphs.map((text) => `<p style="margin:0 0 16px">${text}</p>`).join("");

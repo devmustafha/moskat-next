@@ -1,4 +1,5 @@
 import "server-only";
+import { isReservedTestAddress } from "./addresses";
 
 /**
  * Sends email through Resend's HTTP API (https://resend.com/docs/api-reference/emails/send-email).
@@ -26,6 +27,8 @@ function mailbox({ name, email }: Address) {
 export function createMailer(): Mailer {
   return {
     async send(message) {
+      // Test accounts (e.g. from `npm run auth:check`) never reach Resend: see lib/email/addresses.ts.
+      if (isReservedTestAddress(message.to.email)) throw new Error("Not sent: reserved test address");
       const apiKey = process.env.RESEND_API_KEY;
       // Callers treat a failed send as "the booking stands; show the link instead".
       if (!apiKey) throw new Error("Email not configured (RESEND_API_KEY is not set)");
