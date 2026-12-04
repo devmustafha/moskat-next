@@ -62,8 +62,15 @@ export const siteConfig = {
     refreshMinutes: 15,
     minPasswordLength: 12,
     maxPasswordLength: 128,
-    /** Sign-in, sign-up and password-change attempts per minute per visitor (IP address). */
+    /** Sign-in, sign-up, password-change and password-reset attempts per minute per visitor (IP address). */
     attemptsPerMinute: 10,
+    /** A password reset link works once, for this long. */
+    passwordResetMinutes: 30,
+    /**
+     * Reset emails per account per hour. Further requests get the same answer but send nothing,
+     * so nobody can flood someone's inbox from many addresses.
+     */
+    passwordResetEmailsPerHour: 3,
   },
 
   email: {

@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
  * - /bookings/<token> shows a patient's booking: never cache it, never index it, and never
  *   send the token-bearing URL on as a referrer.
  * - /doctors/<slug>/book shows live availability: never cache it.
- * - Sign-in, the auth API and the signed-in areas (account, doctor, admin) are per-user.
+ * - Sign-in, password reset, the auth API and the signed-in areas (account, doctor, admin) are per-user.
  * - /payments/* (the Paystack return URL) carries a payment reference: never cache or index it.
  * - /api/consultations/* hands out video-call tokens and /consultations/* is the call itself.
  * Access control itself is done by the guards in lib/auth/session.ts, not here.
@@ -24,6 +24,8 @@ export const config = {
     "/doctors/:slug/book",
     "/sign-in",
     "/sign-up",
+    "/forgot-password",
+    "/reset-password",
     "/api/auth/:path*",
     "/account/:path*",
     "/doctor/:path*",

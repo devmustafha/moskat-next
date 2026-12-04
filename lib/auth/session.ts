@@ -8,6 +8,7 @@ import { getDb, runWithDb } from "@/lib/db/server";
 import { type Auth, type AuthConfig, createAuth } from "./auth";
 import { findLinkedDoctorId } from "@/lib/doctor/queries";
 import { siteOrigin } from "@/lib/origin";
+import { passwordResetHooks } from "./password-reset";
 import { isPastAbsoluteLifetime } from "./policy";
 
 /**
@@ -19,7 +20,7 @@ import { isPastAbsoluteLifetime } from "./policy";
 function authConfig(): AuthConfig {
   const secret = process.env.BETTER_AUTH_SECRET;
   if (!secret || secret.length < 32) throw new Error("BETTER_AUTH_SECRET must be set to at least 32 characters (see README: Authentication).");
-  return { baseURL: siteOrigin(), secret, pepper: process.env.PASSWORD_PEPPER ?? "" };
+  return { baseURL: siteOrigin(), secret, pepper: process.env.PASSWORD_PEPPER ?? "", passwordReset: passwordResetHooks };
 }
 
 export function authFor(db: Db): Auth {
