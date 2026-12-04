@@ -186,7 +186,9 @@ are `patient` (public sign-up), `doctor` and `admin` (assigned by an admin).
   page needs a non-cancelled booking with that doctor and shows only that doctor's bookings;
   anyone else is a 404.
 - **Admins** use `/admin/bookings` (cancel on the hospital's behalf, mark as missed),
-  `/admin/doctors` (create a doctor's account and link it to their profile; block or unblock it),
+  `/admin/doctors` (create a doctor's account and link it to their profile; block or unblock it,
+  which also hides the doctor from the site and from booking while blocked;
+  remove a doctor from the hospital or restore them, see below),
   `/admin/pricing` (fee) and `/admin/departments` (page text, listed or not). Admins
   can't impersonate, delete accounts or open the doctor and patient areas. Changing an account's
   role away from `doctor` unlinks its profile. Known limit: an admin could still create a doctor
@@ -321,6 +323,16 @@ The job runs daily, so a call nobody ended can show `in_progress` until the next
 
 ### Day-to-day
 
+- **Remove a doctor** on `/admin/doctors`. It sets `doctors.is_active = false` and deletes
+  nothing, so bookings and payments keep their history:
+  - The doctor leaves the directory, and their profile and booking pages 404. Nobody can book
+    them: booking re-checks `is_active` on the server.
+  - Their upcoming bookings are cancelled on the hospital's behalf, each patient is emailed, and
+    paid ones are flagged "refund due".
+  - Their sign-in account is blocked.
+
+  It's refused while one of their consultations is in progress. **Restore** puts them back and
+  unblocks the account, if removal blocked it. The cancelled bookings stay cancelled.
 - **Edit doctors, hours and time off** with `npm run db:studio` (owner connection). Weekly hours
   (`doctor_availability`) are local wall-clock times in the doctor's `time_zone`; time off
   (`doctor_time_off`) is a UTC time range.

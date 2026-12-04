@@ -1,6 +1,8 @@
-import { and, asc, eq, gt, lt, ne, or } from "drizzle-orm";
+import { and, asc, eq, gt, lt, ne, or, sql } from "drizzle-orm";
+import { users } from "@/lib/db/auth-schema";
 import type { Db } from "@/lib/db/client";
 import { consultationBookings, doctorAvailability, doctors, doctorTimeOff } from "@/lib/db/schema";
+import { outerColumn } from "@/lib/payments/refunds";
 import { siteConfig } from "@/lib/site";
 import type { SlotQuery } from "./slots";
 
@@ -17,7 +19,17 @@ export type BookableDoctor = {
   timeZone: string;
 };
 
-/** An active doctor by slug, with just the fields booking needs. */
+/**
+ * SQL: the doctor is shown on the site and can be booked. They must be active (not removed by
+ * an admin), and their linked sign-in account, if any, must not be blocked: a blocked doctor
+ * can't sign in to hold the consultation.
+ */
+export const doctorIsListed = and(
+  eq(doctors.isActive, true),
+  sql`not exists (select 1 from ${users} where ${users.id} = ${outerColumn(doctors.userId)} and ${users.banned} and (${users.banExpires} is null or ${users.banExpires} > now()))`,
+);
+
+/** A listed doctor (see doctorIsListed) by slug, with just the fields booking needs. */
 export async function findBookableDoctor(db: Db, slug: string): Promise<BookableDoctor | null> {
   const [doctor] = await db
     .select({
@@ -31,7 +43,7 @@ export async function findBookableDoctor(db: Db, slug: string): Promise<Bookable
       timeZone: doctors.timeZone,
     })
     .from(doctors)
-    .where(and(eq(doctors.slug, slug), eq(doctors.isActive, true)))
+    .where(and(eq(doctors.slug, slug), doctorIsListed))
     .limit(1);
   return doctor ?? null;
 }
