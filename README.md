@@ -175,7 +175,8 @@ are `patient` (public sign-up), `doctor` and `admin` (assigned by an admin).
   page needs a non-cancelled booking with that doctor and shows only that doctor's bookings;
   anyone else is a 404.
 - **Admins** use `/admin/bookings` (cancel on the hospital's behalf, mark as missed),
-  `/admin/doctors` (create a doctor's account and link it to their profile; block or unblock it;
+  `/admin/doctors` (create a doctor's account and link it to their profile; block or unblock it,
+  which also hides the doctor from the site and from booking while blocked;
   remove a doctor from the hospital or restore them, see below),
   `/admin/pricing` (fee) and `/admin/departments` (page text, listed or not). Admins
   can't impersonate, delete accounts or open the doctor and patient areas. Changing an account's

@@ -1,6 +1,7 @@
 import "server-only";
 import { asc, eq } from "drizzle-orm";
 import { cache } from "react";
+import { doctorIsListed } from "@/lib/booking/availability";
 import { activeWeekdays } from "@/lib/booking/slots";
 import { departments, doctorAvailability, doctors } from "@/lib/db/schema";
 import type { CatalogueStats, Department, DepartmentIcon, Doctor } from "@/lib/db/types";
@@ -46,7 +47,7 @@ export const listDoctors = cache(async (): Promise<Doctor[]> => {
       .select({ doctor: doctors, departmentSlug: departments.slug })
       .from(doctors)
       .innerJoin(departments, eq(doctors.departmentId, departments.id))
-      .where(eq(doctors.isActive, true))
+      .where(doctorIsListed)
       .orderBy(asc(doctors.sortOrder), asc(doctors.name)),
     db.select().from(doctorAvailability),
   ]);

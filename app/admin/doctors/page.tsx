@@ -152,10 +152,15 @@ export default async function AdminDoctorsPage({ searchParams }: Props) {
                     Account: <span className="font-medium">{doctor.account.email}</span>
                     {doctor.account.banned && <span className="ml-2 text-alert">Blocked</span>}
                   </p>
+                  {doctor.account.banned && doctor.isActive && (
+                    <p className="text-caption text-ink-muted">
+                      Hidden from the site and not bookable while blocked. Bookings already made are kept.
+                    </p>
+                  )}
                   <ActionForm
                     action={setDoctorAccountBlockedAction}
                     submitLabel={doctor.account.banned ? "Unblock account" : "Block account"}
-                    confirm={doctor.account.banned ? undefined : "Block and sign the doctor out?"}
+                    confirm={doctor.account.banned ? undefined : "Block and sign the doctor out? They’re hidden from the site until you unblock them."}
                     variant="outline"
                   >
                     <input type="hidden" name="doctorId" value={doctor.id} />
