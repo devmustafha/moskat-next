@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, exists, gt, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 import type { AdminSession } from "@/lib/auth/session";
 import { cancelBooking } from "@/lib/booking/manage";
 import { canTransition } from "@/lib/booking/status";
@@ -41,9 +41,17 @@ export type AdminDoctor = {
   consultationMinutes: number;
   /** The linked sign-in account, if any. */
   account: { id: string; email: string; banned: boolean } | null;
+  /** Bookings not finished yet that removing the doctor would cancel (unpaid holds and confirmed). */
+  upcomingBookings: number;
+  /** A consultation with the doctor is in progress right now (they can't be removed until it ends). */
+  inProgress: boolean;
 };
 
-export async function listAdminDoctors(db: Db, _admin: AdminSession): Promise<AdminDoctor[]> {
+/** Bookings that removing a doctor cancels: not finished yet, and still cancellable. */
+const REMOVABLE_STATUSES: BookingStatus[] = ["pending_payment", "confirmed"];
+
+export async function listAdminDoctors(db: Db, _admin: AdminSession, now = new Date()): Promise<AdminDoctor[]> {
+  const doctorId = outerColumn(doctors.id);
   const rows = await db
     .select({
       id: doctors.id,
@@ -58,6 +66,10 @@ export async function listAdminDoctors(db: Db, _admin: AdminSession): Promise<Ad
       accountId: users.id,
       accountEmail: users.email,
       accountBanned: users.banned,
+      upcomingBookings: sql<number>`(
+        select count(*)::int from ${bookings}
+        where ${bookings.doctorId} = ${doctorId} and ${bookings.status} in ('pending_payment', 'confirmed') and ${bookings.endsAt} > ${now})`,
+      inProgress: sql<boolean>`exists (select 1 from ${bookings} where ${bookings.doctorId} = ${doctorId} and ${bookings.status} = 'in_progress')`,
     })
     .from(doctors)
     .innerJoin(departments, eq(doctors.departmentId, departments.id))
@@ -100,15 +112,72 @@ export async function linkDoctorAccount(db: Db, _admin: AdminSession, doctorId: 
   return linked.length === 1;
 }
 
-/** The doctor account linked to a profile, for ban and unban. */
+/** The doctor account linked to a profile, for block, unblock, remove and restore. */
 export async function findLinkedAccount(db: Db, _admin: AdminSession, doctorId: number) {
   const [row] = await db
-    .select({ userId: users.id })
+    .select({ userId: users.id, banned: users.banned, banReason: users.banReason })
     .from(doctors)
     .innerJoin(users, eq(doctors.userId, users.id))
     .where(eq(doctors.id, doctorId))
     .limit(1);
-  return row?.userId ?? null;
+  return row ? { userId: row.userId, banned: row.banned ?? false, banReason: row.banReason } : null;
+}
+
+export type RemoveDoctorResult =
+  /** `cancelled`: the upcoming bookings cancelled on the hospital's behalf, with whether each was paid. */
+  | { ok: true; doctorName: string; cancelled: (AdminBooking & { refundDue: boolean })[] }
+  | { ok: false; reason: "not_found" | "already_removed" | "in_progress" };
+
+/**
+ * Take a doctor off the site: their profile and booking pages disappear, nobody can book them
+ * (findBookableDoctor re-checks is_active), and their account only reaches /doctor/not-linked.
+ * Then cancel their upcoming bookings on the hospital's behalf, each with cancelBooking (which
+ * flags a paid booking's payment for refund in the same transaction). Nothing is deleted, so
+ * history stays and restoreDoctor can undo it. Refused while one of their calls is in progress.
+ */
+export async function removeDoctor(db: Db, _admin: AdminSession, doctorId: number, now = new Date()): Promise<RemoveDoctorResult> {
+  const [doctor] = await db.select({ name: doctors.name, isActive: doctors.isActive }).from(doctors).where(eq(doctors.id, doctorId)).limit(1);
+  if (!doctor) return { ok: false, reason: "not_found" };
+  if (!doctor.isActive) return { ok: false, reason: "already_removed" };
+  const [live] = await db
+    .select({ id: bookings.id })
+    .from(bookings)
+    .where(and(eq(bookings.doctorId, doctorId), eq(bookings.status, "in_progress")))
+    .limit(1);
+  if (live) return { ok: false, reason: "in_progress" };
+
+  // Conditional, so a double click or two admins at once remove (and cancel) only once.
+  const deactivated = await db
+    .update(doctors)
+    .set({ isActive: false })
+    .where(and(eq(doctors.id, doctorId), eq(doctors.isActive, true)))
+    .returning({ id: doctors.id });
+  if (deactivated.length === 0) return { ok: false, reason: "already_removed" };
+
+  const upcoming = await db
+    .select(adminBookingFields)
+    .from(bookings)
+    .innerJoin(doctors, eq(bookings.doctorId, doctors.id))
+    .leftJoin(calls, eq(calls.bookingId, bookings.id))
+    .where(and(eq(bookings.doctorId, doctorId), inArray(bookings.status, REMOVABLE_STATUSES), gt(bookings.endsAt, now)))
+    .orderBy(asc(bookings.startsAt));
+
+  const cancelled: (AdminBooking & { refundDue: boolean })[] = [];
+  for (const booking of upcoming.map(toAdminBooking)) {
+    const result = await cancelBooking(db, booking.id, booking.status, { cancelledAt: now, cancelledBy: "hospital" });
+    if (result) cancelled.push({ ...booking, status: "cancelled", cancelledBy: "hospital", refundDue: result.refundDue });
+  }
+  return { ok: true, doctorName: doctor.name, cancelled };
+}
+
+/** Put a removed doctor back on the site. Bookings cancelled when they were removed stay cancelled. */
+export async function restoreDoctor(db: Db, _admin: AdminSession, doctorId: number): Promise<{ ok: true; doctorName: string } | { ok: false }> {
+  const [restored] = await db
+    .update(doctors)
+    .set({ isActive: true })
+    .where(and(eq(doctors.id, doctorId), eq(doctors.isActive, false)))
+    .returning({ name: doctors.name });
+  return restored ? { ok: true, doctorName: restored.name } : { ok: false };
 }
 
 // Pricing ------------------------------------------------------------------------------------

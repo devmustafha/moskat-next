@@ -13,6 +13,8 @@ import {
   linkDoctorAccount,
   markBookingNoShow,
   markPaymentRefunded,
+  removeDoctor,
+  restoreDoctor,
   updateDepartment,
   updateDoctorPricing,
 } from "@/lib/admin/queries";
@@ -132,8 +134,9 @@ export async function setDoctorAccountBlockedAction(_previous: ActionState, form
   const { doctorId, ban } = parsed.data;
 
   return asAdmin("setDoctorAccountBlocked", async (db, admin) => {
-    const userId = await findLinkedAccount(db, admin, doctorId);
-    if (!userId) return error("This doctor has no account.");
+    const account = await findLinkedAccount(db, admin, doctorId);
+    if (!account) return error("This doctor has no account.");
+    const { userId } = account;
     const auth = authFor(db);
     try {
       if (ban === "true") {
@@ -148,6 +151,91 @@ export async function setDoctorAccountBlockedAction(_previous: ActionState, form
     }
     revalidatePath("/admin/doctors");
     return success(ban === "true" ? "Account blocked and signed out." : "Account unblocked.");
+  });
+}
+
+/** Set on the account when its doctor is removed, so restoring only lifts a block removal put there. */
+const REMOVAL_BAN_REASON = "Doctor removed from the hospital";
+
+const doctorIdSchema = z.object({ doctorId: id });
+
+/**
+ * Remove a doctor from the hospital: off the site, upcoming bookings cancelled (each patient
+ * emailed, paid ones flagged for refund), sign-in account blocked. Undone by restoreDoctorAction,
+ * except for the cancellations.
+ */
+export async function removeDoctorAction(_previous: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = doctorIdSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return error("Doctor not found.");
+  const { doctorId } = parsed.data;
+
+  return asAdmin("removeDoctor", async (db, admin) => {
+    const result = await removeDoctor(db, admin, doctorId);
+    if (!result.ok) {
+      if (result.reason === "in_progress") return error("A consultation with this doctor is in progress. Try again once it has ended.");
+      return error(result.reason === "already_removed" ? "This doctor has already been removed." : "Doctor not found.");
+    }
+
+    // Best-effort, like cancelling a single booking: the cancellations stand either way.
+    let unemailed = 0;
+    for (const booking of result.cancelled) {
+      if (!booking.patientName || !booking.patientEmail) continue;
+      try {
+        await sendCancellationEmail(
+          createMailer(),
+          { ...booking, patientName: booking.patientName, patientEmail: booking.patientEmail },
+          { refundDue: booking.refundDue },
+        );
+      } catch (cause) {
+        unemailed++;
+        console.error(`Cancellation email failed for booking ${booking.id}: ${safeErrorSummary(cause)}`);
+      }
+    }
+
+    let blocked = false;
+    const account = await findLinkedAccount(db, admin, doctorId);
+    if (account && !account.banned) {
+      try {
+        await authFor(db).api.banUser({ body: { userId: account.userId, banReason: REMOVAL_BAN_REASON }, headers: await headers() });
+        blocked = true;
+      } catch (cause) {
+        console.error(`Blocking the account of removed doctor ${doctorId} failed: ${safeErrorSummary(cause)}`);
+      }
+    }
+
+    const refunds = result.cancelled.filter((booking) => booking.refundDue).length;
+    const query = new URLSearchParams({
+      notice: "removed",
+      doctor: String(doctorId),
+      cancelled: String(result.cancelled.length),
+      refunds: String(refunds),
+      unemailed: String(unemailed),
+      blocked: blocked ? "1" : "0",
+    });
+    return { redirectTo: `/admin/doctors?${query}` };
+  });
+}
+
+/** Put a removed doctor back on the site, and lift the block their removal put on their account. */
+export async function restoreDoctorAction(_previous: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = doctorIdSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return error("Doctor not found.");
+  const { doctorId } = parsed.data;
+
+  return asAdmin("restoreDoctor", async (db, admin) => {
+    const result = await restoreDoctor(db, admin, doctorId);
+    if (!result.ok) return error("This doctor is already on the site.");
+    const account = await findLinkedAccount(db, admin, doctorId);
+    let unblocked = false;
+    if (account?.banned && account.banReason === REMOVAL_BAN_REASON) {
+      try {
+        await authFor(db).api.unbanUser({ body: { userId: account.userId }, headers: await headers() });
+        unblocked = true;
+      } catch (cause) {
+        console.error(`Unblocking the account of restored doctor ${doctorId} failed: ${safeErrorSummary(cause)}`);
+      }
+    }
+    return { redirectTo: `/admin/doctors?notice=restored&doctor=${doctorId}&unblocked=${unblocked ? "1" : "0"}` };
   });
 }
 
