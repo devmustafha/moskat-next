@@ -305,6 +305,7 @@ are never cached:
 | --- | --- |
 | `POST …/attendance` `{"event":"joined"\|"left"}` | "joined" once Agora let the participant in, "left" on Leave, closing the tab or a dropped call (`fetch` with `keepalive`; a beacon would send `Origin: null` under our no-referrer policy). When the second person joins while the first is there, the call has started (`started_at`) and the booking becomes `in_progress`. |
 | `POST …/end` | The doctor's **End for both**, allowed once the patient has been in the call (409 `not_started` before, so an early click can't lock the patient out; 403 for the patient). Closes the call with its duration and completes the booking, in one transaction. Repeating it returns the same result. |
+| `GET`/`POST …/messages` | The in-call chat (see below), on its own allowance of 60 requests a minute per user. `GET ?after=<ISO>` returns the messages (since shortly before `after`) and `canSend`; `POST {clientId, body}` sends one while the call is open, with the same rule as joining it (409 `ended`/`closed`/`not_active` otherwise). |
 | `GET …/status` | `{ status, started, ended, endedBy }`, polled every 20 s and at once when the other person leaves, so the patient's screen closes when the doctor ends it. No token is issued after the end. |
 
 Getting a token doesn't count as joining any more: `doctor_joined_at`/`patient_joined_at` are
@@ -321,6 +322,22 @@ left, or at the hard stop if a browser never said so):
   cancelling one flags its payment for a refund.
 
 The job runs daily, so a call nobody ended can show `in_progress` until the next run.
+
+**Chat** (`components/consultation/use-consultation-chat.ts`, `lib/consultation/chat.ts`). In the
+call, the **Chat** button opens a text chat. It's a bottom sheet on phones and a side panel on wider
+screens, with an unread dot while it's closed. Messages go through our server rather than Agora:
+the Web SDK's data-stream send isn't in its public API, and those messages would be lost on
+reconnect.
+
+- **Sending and receiving:** the screen polls every 3 s while in the call. A send shows at once and
+  is retried with the same `clientId`, so it's saved once (`unique (booking_id, client_id)`).
+- **Limits:** text only, up to 1,000 characters a message and 300 a consultation. Messages are
+  rendered as plain text, with no links made clickable.
+- **Keeping it:** messages are kept in `consultation_messages`. `moskat_app` can only add and read
+  them, never change or delete them.
+- **Reading afterwards:** only the booking's doctor (on `/doctor/consultations/<id>`, next to the
+  summary form) and its patient (on `/account/bookings/<id>`) can read them. They're never logged,
+  stored in the browser or shown to admins.
 
 ### Consultation summaries
 
