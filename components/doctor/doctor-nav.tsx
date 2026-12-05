@@ -2,6 +2,7 @@ import { SectionNav } from "@/components/ui/section-nav";
 
 const links = [
   { label: "Consultation queue", href: "/doctor/queue" },
+  { label: "Past consultations", href: "/doctor/consultations" },
   { label: "Schedule", href: "/doctor" },
   { label: "Weekly hours", href: "/doctor/hours" },
   { label: "Profile and rates", href: "/doctor/profile" },

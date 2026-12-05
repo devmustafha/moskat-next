@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ConsultationRoom } from "@/components/consultation/consultation-room";
+import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Container } from "@/components/ui/container";
 import { PageHeader } from "@/components/ui/page-header";
@@ -35,7 +36,11 @@ export default async function ConsultationPage({ params }: Props) {
   const back =
     role === "patient"
       ? { backHref: `/account/bookings/${consultation.bookingId}`, backLabel: "Back to your booking" }
-      : { backHref: "/doctor/queue", backLabel: "Back to your queue" };
+      : {
+          backHref: "/doctor/queue",
+          backLabel: "Back to your queue",
+          afterCall: { href: `/doctor/consultations/${consultation.bookingId}`, label: "Write the summary" },
+        };
 
   const decision = decideAccess({ role, booking: consultation, call: consultation.call, now: new Date() });
   const { opensAt, hardStopAt } = consultationWindow(consultation);
@@ -76,6 +81,11 @@ export default async function ConsultationPage({ params }: Props) {
           <Card tone="muted" className="grid max-w-xl justify-items-start gap-4 md:p-10">
             <h2 className="text-h3">The video call isn’t available</h2>
             <p className="text-small text-ink-muted">{describeTokenProblem(decision.reason, { role, timeZone: consultation.timeZone }).message}</p>
+            {back.afterCall && (decision.reason === "ended" || decision.reason === "closed") && (
+              <ButtonLink href={back.afterCall.href} variant="brand" size="sm" withIcon={false}>
+                {back.afterCall.label}
+              </ButtonLink>
+            )}
             <Link href={back.backHref} className="link text-small">
               {back.backLabel}
             </Link>

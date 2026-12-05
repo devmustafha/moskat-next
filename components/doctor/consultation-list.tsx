@@ -1,12 +1,18 @@
 import Link from "next/link";
 import { BookingStatusBadge } from "@/components/bookings/booking-status";
 import { ButtonLink } from "@/components/ui/button";
+import { NoteView } from "@/components/consultation/note-view";
 import { consultationWindow } from "@/lib/consultation/access";
+import type { ConsultationNote } from "@/lib/consultation/note-queries";
+import { noteWindow } from "@/lib/consultation/notes";
 import type { QueueBooking } from "@/lib/doctor/queries";
 import { formatDay, formatTime, isoDateIn } from "@/lib/format";
 
+/** A booking, with its summary when the page shows summaries inline (the patient page). */
+type ListedBooking = QueueBooking & { note?: ConsultationNote | null };
+
 type ConsultationListProps = {
-  bookings: QueueBooking[];
+  bookings: ListedBooking[];
   timeZone: string;
   /** Link each patient's name to their page (off on the patient page itself). */
   linkPatients?: boolean;
@@ -37,9 +43,28 @@ function CallLink({ booking, now, today }: { booking: QueueBooking; now: Date; t
   );
 }
 
+/** "Summary" once written; "Write summary" while it can still be written. */
+function NoteLink({ booking, now }: { booking: QueueBooking; now: Date }) {
+  const href = `/doctor/consultations/${booking.id}`;
+  if (booking.hasNote) {
+    return (
+      <Link href={href} className="link text-caption">
+        Summary
+      </Link>
+    );
+  }
+  if (noteWindow(booking, now) !== "open") return null;
+  return (
+    <Link href={href} className="link text-caption font-medium">
+      Write summary
+    </Link>
+  );
+}
+
 /** A doctor's consultations grouped by day, in the doctor's time zone. */
 export function ConsultationList({ bookings, timeZone, linkPatients = true, todayKey, now }: ConsultationListProps) {
-  const days: { key: string; label: string; bookings: QueueBooking[] }[] = [];
+  const at = now ?? new Date();
+  const days: { key: string; label: string; bookings: ListedBooking[] }[] = [];
   for (const booking of bookings) {
     const key = isoDateIn(booking.startsAt, timeZone);
     let day = days.at(-1);
@@ -81,7 +106,9 @@ export function ConsultationList({ bookings, timeZone, linkPatients = true, toda
                 <span className="flex flex-wrap items-center gap-3 sm:justify-end">
                   <BookingStatusBadge status={booking.status} className="w-fit" />
                   {now && <CallLink booking={booking} now={now} today={day.key === todayKey} />}
+                  <NoteLink booking={booking} now={at} />
                 </span>
+                {booking.note && <NoteView note={booking.note} timeZone={timeZone} className="mt-2 rounded-field bg-surface p-4 sm:col-span-3" />}
               </li>
             ))}
           </ul>
