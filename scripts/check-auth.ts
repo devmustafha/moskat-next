@@ -17,6 +17,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
 import { Client } from "pg";
+import { createInviteToken } from "@/lib/auth/invite-token";
 import { withDb } from "@/lib/db/client";
 import { runMaintenance } from "@/lib/db/maintenance";
 import { siteConfig } from "@/lib/site";
@@ -191,6 +192,7 @@ try {
     await sql<{ slug: string }>("select slug from doctors where is_active and user_id is null order by sort_order, name limit 2")
   ).map((row) => row.slug);
   if (!slugY) throw new Error("Need two active, unlinked doctor profiles");
+  const [{ id: doctorIdX }] = await sql<{ id: number }>("select id from doctors where slug = $1", [slugX]);
   await sql("update users set role = 'doctor' where id = any($1)", [[ids.X, ids.Y, ids.Z]]);
   await sql("update users set role = 'admin' where id = $1", [ids.Admin]);
   for (const [name, slug] of [["X", slugX], ["Y", slugY]] as const) {
@@ -486,9 +488,23 @@ try {
 
   // Admin.
   {
-    for (const path of ["/admin/bookings", "/admin/doctors", "/admin/pricing", "/admin/departments"]) {
+    for (const path of ["/admin/bookings", "/admin/doctors", "/admin/pricing", "/admin/departments", "/admin/doctors/new", `/admin/doctors/${doctorIdX}`]) {
       const r = await page(visitors.Admin, path);
       check(`Admin: ${path} 200`, r.status === 200, `${r.status}`);
+    }
+    for (const path of ["/admin/doctors/999999999", "/admin/doctors/abc"]) {
+      const r = await page(visitors.Admin, path);
+      check(`Admin: ${path} 404`, r.status === 404, `${r.status}`);
+    }
+    for (const [name, visitor] of [["A", visitors.A], ["X", visitors.X]] as const) {
+      for (const path of ["/admin/doctors/new", `/admin/doctors/${doctorIdX}`]) {
+        const r = await page(visitor, path);
+        check(`${name}: ${path} 403`, r.status === 403, `${r.status}`);
+      }
+    }
+    for (const path of ["/admin/doctors/new", `/admin/doctors/${doctorIdX}`]) {
+      const r = await page(new Visitor(), path);
+      check(`signed out: ${path} → sign-in`, r.status >= 300 && r.status < 400 && r.location === `/sign-in?next=${encodeURIComponent(path)}`, `${r.status} ${r.location}`);
     }
     for (const path of ["/doctor/queue", "/doctor/consultations", `/doctor/consultations/${AX.id}`, "/doctor/hours", "/doctor/profile", `/doctor/patients/${ids.A}`]) {
       const r = await page(visitors.Admin, path);
@@ -551,6 +567,37 @@ try {
     const oldStatus = (await new Visitor().post("/api/auth/sign-in/email", { email: resetEmail, password })).status;
     const newStatus = (await new Visitor().post("/api/auth/sign-in/email", { email: resetEmail, password: newPassword })).status;
     check("reset: the old password stops working and the new one works", oldStatus === 401 && newStatus === 200, `old ${oldStatus}, new ${newStatus}`);
+  }
+
+  // Doctor invites (lib/auth/invite-token.ts): a long-lived reset token the reset endpoint accepts.
+  {
+    const inviteEmail = emailOf("invitee");
+    const signedUp = await new Visitor().post("/api/auth/sign-up/email", { name: `Check Invitee ${run}`, email: inviteEmail, password });
+    const inviteeId = ((await signedUp.json()) as { user: { id: string } }).user.id;
+    const first = await withDb(DATABASE_URL, (db) => createInviteToken(db, inviteeId));
+    const second = await withDb(DATABASE_URL, (db) => createInviteToken(db, inviteeId));
+    const [stored] = await sql<{ rows: number; hours: number }>(
+      "select count(*)::int as rows, extract(epoch from max(expires_at) - now()) / 3600 as hours from verifications where value = $1",
+      [inviteeId],
+    );
+    const days = siteConfig.auth.inviteDays;
+    check(
+      `invite: one link at a time, lasting ${days} days`,
+      stored?.rows === 1 && Math.abs(Number(stored.hours) - days * 24) < 0.1,
+      `${stored?.rows} rows, ${Number(stored?.hours).toFixed(2)} h`,
+    );
+    const chosen = randomBytes(12).toString("base64url");
+    const setWith = async (token: string) => (await new Visitor().post("/api/auth/reset-password", { token, newPassword: chosen })).status;
+    let status = await setWith(first);
+    check("invite: an earlier link stops working when a new one is sent", status === 400, `${status}`);
+    status = await setWith(second);
+    check("invite: the link sets the password", status === 200, `${status}`);
+    status = (await new Visitor().post("/api/auth/sign-in/email", { email: inviteEmail, password: chosen })).status;
+    check("invite: signing in with the chosen password works", status === 200, `${status}`);
+    status = await setWith(second);
+    check("invite: the link works only once", status === 400, `${status}`);
+    const setPage = await page(new Visitor(), "/set-password");
+    check("/set-password: 200, never cached", setPage.status === 200 && setPage.response.headers.get("cache-control")?.includes("no-store") === true, `${setPage.status}`);
   }
 
   // Sessions.
