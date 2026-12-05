@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/admin/action-form";
 import { BookingStatusBadge } from "@/components/bookings/booking-status";
+import { ChatTranscript } from "@/components/consultation/chat-transcript";
 import { NoteView } from "@/components/consultation/note-view";
 import { Card } from "@/components/ui/card";
 import { Container } from "@/components/ui/container";
@@ -106,7 +107,7 @@ export default async function DoctorConsultationPage({ params }: Props) {
             </>
           )}
         </Card>
-        <Card tone="muted">
+        <Card tone="muted" className="lg:row-span-2">
           <dl className="grid gap-4 text-small">
             <div>
               <dt className="text-ink-muted">Patient</dt>
@@ -130,6 +131,18 @@ export default async function DoctorConsultationPage({ params }: Props) {
             </div>
           </dl>
         </Card>
+        {consultation.messages.length > 0 && (
+          <Card>
+            <h2 className="text-h4">Messages from the call</h2>
+            <ChatTranscript
+              messages={consultation.messages}
+              viewer="doctor"
+              peerName={consultation.patientName ?? "Patient"}
+              timeZone={timeZone}
+              className="mt-5"
+            />
+          </Card>
+        )}
       </Container>
     </>
   );

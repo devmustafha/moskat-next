@@ -2,9 +2,11 @@ import "server-only";
 import { and, asc, desc, eq, gt, inArray, lte } from "drizzle-orm";
 import type { PatientSession } from "@/lib/auth/session";
 import { cancelAsPatient, type CancelResult, type ManagedBooking, selectManagedBookings } from "@/lib/booking/manage";
+import type { ChatMessage } from "@/lib/consultation/chat";
+import { messageFields, toJson } from "@/lib/consultation/chat-queries";
 import { bookingIdsWithNotes, type ConsultationNote, noteFields } from "@/lib/consultation/note-queries";
 import type { Db } from "@/lib/db/client";
-import { consultationBookings as bookings, consultationNotes as notes } from "@/lib/db/schema";
+import { consultationBookings as bookings, consultationMessages as messages, consultationNotes as notes } from "@/lib/db/schema";
 
 /**
  * A signed-in patient's own bookings. Every query filters on `patient_user_id = patient.id`,
@@ -64,6 +66,18 @@ export async function findPatientNote(db: Db, patient: PatientSession, bookingId
     .where(and(eq(notes.bookingId, bookingId), ownedBy(patient)))
     .limit(1);
   return row ?? null;
+}
+
+/** The in-call chat of one of the patient's own consultations, oldest first (empty if not theirs). */
+export async function listPatientMessages(db: Db, patient: PatientSession, bookingId: string): Promise<ChatMessage[]> {
+  if (!UUID.test(bookingId)) return [];
+  const rows = await db
+    .select(messageFields)
+    .from(messages)
+    .innerJoin(bookings, eq(bookings.id, messages.bookingId))
+    .where(and(eq(messages.bookingId, bookingId), ownedBy(patient)))
+    .orderBy(asc(messages.createdAt), asc(messages.clientId));
+  return rows.map(toJson);
 }
 
 /** Cancel one of the patient's bookings. Ownership is checked again in the UPDATE itself. */
