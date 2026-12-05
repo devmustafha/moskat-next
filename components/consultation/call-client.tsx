@@ -3,7 +3,7 @@
 import { CircleAlert, CircleStop, Clock, Mic, MicOff, PhoneOff, SwitchCamera, Video, VideoOff, Volume2, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { ConsultationRole } from "@/lib/consultation/access";
 import { formatCountdown } from "@/lib/consultation/call-ui";
@@ -25,6 +25,8 @@ export type CallClientProps = {
   hardStopAt: string;
   backHref: string;
   backLabel: string;
+  /** The next step once the call is over (the doctor: write the summary). */
+  afterCall?: { href: string; label: string };
 };
 
 /** Warn this long before the hard stop that the call is about to close. */
@@ -51,7 +53,7 @@ export default function CallClient(props: CallClientProps) {
   switch (call.phase) {
     case "unsupported":
       return (
-        <Outcome title="This browser can’t make video calls" back={props}>
+        <Outcome title="This browser can’t make video calls" back={{ ...props, afterCall: undefined }}>
           Open this page in the latest Chrome, Safari, Edge or Firefox. On iPhone and iPad, use Safari.
         </Outcome>
       );
@@ -91,6 +93,11 @@ function Outcome({ title, children, back, icon: Icon = Clock }: { title: string;
       <div role="status" className="text-small text-ink-muted">
         {children}
       </div>
+      {back.afterCall && (
+        <ButtonLink href={back.afterCall.href} variant="brand" size="sm" withIcon={false} className="mt-2">
+          {back.afterCall.label}
+        </ButtonLink>
+      )}
       <Link href={back.backHref} className="link mt-2 text-small">
         {back.backLabel}
       </Link>

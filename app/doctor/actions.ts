@@ -3,13 +3,25 @@
 import { revalidatePath } from "next/cache";
 import type { ActionState } from "@/components/admin/action-form";
 import { type DoctorSession, getDoctorSessionOn } from "@/lib/auth/session";
+import { sendNoteAddedEmail } from "@/lib/booking/email";
+import { consultationNoteSchema } from "@/lib/consultation/notes";
 import type { Db } from "@/lib/db/client";
 import { safeErrorSummary } from "@/lib/db/errors";
 import { runWithDb } from "@/lib/db/server";
 import { type HoursEntry, parseWeeklyHours } from "@/lib/doctor/hours";
 import { doctorProfileSchema, doctorRatesSchema } from "@/lib/doctor/profile";
-import { getConsultationMinutes, replaceWeeklyHours, updateDoctorProfile, updateDoctorRates } from "@/lib/doctor/queries";
+import {
+  getConsultationMinutes,
+  type NoteEmailBooking,
+  replaceWeeklyHours,
+  saveConsultationNote,
+  updateDoctorProfile,
+  updateDoctorRates,
+} from "@/lib/doctor/queries";
+import { createMailer } from "@/lib/email/resend";
 import { formatSlot } from "@/lib/format";
+import { siteUrl } from "@/lib/origin";
+import { siteConfig } from "@/lib/site";
 
 /**
  * Doctor server actions. Each is its own endpoint, so each checks the doctor session itself (on
@@ -107,4 +119,48 @@ export async function updateWeeklyHoursAction(_previous: ActionState, formData: 
       message: `Saved. ${count} outside your new hours and still booked: ${listed}${more}. Contact the hospital if they need to be cancelled.`,
     };
   });
+}
+
+const NOTE_REFUSED = {
+  not_found: "We couldn’t find this consultation. Please reload the page.",
+  not_started: "You can write the summary once the consultation has started.",
+  closed: `This summary can’t be changed any more: summaries lock ${siteConfig.consultation.noteEditDays} days after the consultation.`,
+} as const;
+
+/**
+ * Write or edit the summary of one of the doctor's consultations. The booking id comes from the
+ * form, but the booking is looked up within the doctor's own (lib/doctor/queries.ts). The text is
+ * clinical: never log it or the form.
+ */
+export async function saveConsultationNoteAction(_previous: ActionState, formData: FormData): Promise<ActionState> {
+  const bookingId = String(formData.get("bookingId") ?? "");
+  const parsed = consultationNoteSchema.safeParse({ summary: formData.get("summary") ?? "", plan: formData.get("plan") ?? "" });
+  if (!parsed.success) return error(firstIssue(parsed));
+
+  const notify: { booking?: NoteEmailBooking } = {};
+  const state = await asDoctor("saveConsultationNote", async (db, doctor) => {
+    const result = await saveConsultationNote(db, doctor, bookingId, parsed.data);
+    if (!result.ok) return error(NOTE_REFUSED[result.reason]);
+    if (!result.changed) return success("No changes to save.");
+
+    revalidatePath(`/doctor/consultations/${result.booking.id}`);
+    if (!result.created) return success("Saved. Your patient sees the updated summary in their account.");
+    notify.booking = result.booking;
+    return success("Saved. Your patient can read it in their account now.");
+  });
+
+  // After the connection is released: the patient is told there's a summary (never what it says).
+  if (notify.booking) await emailNoteAdded(notify.booking);
+  return state;
+}
+
+/** Best effort: the summary is saved whether or not the email goes. */
+async function emailNoteAdded(booking: NoteEmailBooking) {
+  const { patientName, patientEmail } = booking;
+  if (!patientName || !patientEmail) return;
+  try {
+    await sendNoteAddedEmail(createMailer(), { ...booking, patientName, patientEmail }, siteUrl(`/account/bookings/${booking.id}`));
+  } catch (cause) {
+    console.error(`Summary email failed for booking ${booking.id}: ${safeErrorSummary(cause)}`);
+  }
 }

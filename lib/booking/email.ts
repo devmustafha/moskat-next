@@ -96,3 +96,35 @@ export async function sendCancellationEmail(mailer: Mailer, booking: EmailBookin
     ]),
   });
 }
+
+/**
+ * Sent the first time the doctor saves a summary of the consultation. It says only that there is
+ * one: the summary and plan are never emailed. `bookingUrl` is the booking in the patient's
+ * account (sign-in required).
+ */
+export async function sendNoteAddedEmail(mailer: Mailer, booking: EmailBooking, bookingUrl: string) {
+  const when = formatSlot(booking.startsAt, booking.doctor.timeZone);
+  await mailer.send({
+    from: siteConfig.email.from,
+    to: { name: booking.patientName, email: booking.patientEmail },
+    subject: `${booking.doctor.name} added a summary of your consultation`,
+    text: [
+      `Hello ${booking.patientName},`,
+      "",
+      `${booking.doctor.name} has added a summary of your video consultation on ${when} (reference ${booking.reference}): what you discussed and the plan.`,
+      "",
+      `Sign in to your account to read it: ${bookingUrl}`,
+      "",
+      `Online consultations are not for emergencies. If you need urgent help, call ${siteConfig.contact.publicEmergency.label} or ${siteConfig.contact.emergencyPhone.label}.`,
+    ].join("\n"),
+    html: layout(
+      "Your consultation summary is ready",
+      [
+        `Hello ${escapeHtml(booking.patientName)},`,
+        `<strong>${escapeHtml(booking.doctor.name)}</strong> has added a summary of your video consultation on ${escapeHtml(when)} (reference ${booking.reference}): what you discussed and the plan.`,
+        "For your privacy, we don’t send it by email. Sign in to your account to read it.",
+      ],
+      { href: bookingUrl, label: "Read the summary" },
+    ),
+  });
+}

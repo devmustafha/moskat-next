@@ -18,7 +18,7 @@ export default async function PastConsultationsPage() {
 
   return (
     <>
-      <PageHeader title="Past consultations" description="Video consultations you’ve had, most recent first." />
+      <PageHeader title="Past consultations" description="Video consultations you’ve had, most recent first. Open one to read your doctor’s summary and plan." />
       <AccountNav current="/account/consultations" />
       <Container className="pb-section">
         <BookingList

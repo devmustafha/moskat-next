@@ -5,8 +5,11 @@ import { formatPrice, formatSlot } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { BookingStatusBadge } from "./booking-status";
 
+/** `hasNote`: the doctor has written a summary (past consultations only). */
+type ListedBooking = ManagedBooking & { hasNote?: boolean };
+
 type BookingListProps = {
-  bookings: ManagedBooking[];
+  bookings: ListedBooking[];
   /** Link for each booking's detail page. */
   hrefFor: (booking: ManagedBooking) => string;
   /** Shown when there are no bookings. */
@@ -36,7 +39,12 @@ export function BookingList({ bookings, hrefFor, empty }: BookingListProps) {
                 Ref {booking.reference}
               </span>
             </span>
-            <BookingStatusBadge status={booking.status} className="w-fit" />
+            <span className="flex flex-wrap items-center gap-2 sm:justify-end">
+              {booking.hasNote && (
+                <span className="inline-flex rounded-full bg-brand-50 px-2.5 py-1 text-caption font-medium text-brand-700">Summary</span>
+              )}
+              <BookingStatusBadge status={booking.status} className="w-fit" />
+            </span>
           </Link>
         </li>
       ))}

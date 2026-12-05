@@ -19,6 +19,7 @@ import {
 import type { ImageAsset } from "@/lib/images";
 import type { Service } from "@/lib/db/types";
 import { siteConfig } from "@/lib/site";
+import { NOTE_MAX_LENGTH } from "@/lib/consultation/notes";
 import { users } from "@/lib/db/auth-schema";
 
 export * from "@/lib/db/auth-schema";
@@ -299,6 +300,32 @@ export const consultationCalls = pgTable(
   ],
 );
 
+/**
+ * The doctor's written summary of a consultation, one per booking: what was discussed and the
+ * plan that followed. This is the patient's medical record, the site's only clinical data. Only
+ * the booking's doctor and its patient may read it (never admins); it is never logged or emailed.
+ * It holds no contact details, so the retention purge of patient details doesn't touch it.
+ * The doctor is the booking's, so there is no separate column that could disagree with it.
+ */
+export const consultationNotes = pgTable(
+  "consultation_notes",
+  {
+    bookingId: uuid("booking_id")
+      .primaryKey()
+      .references(() => consultationBookings.id, { onDelete: "restrict" }),
+    /** What was discussed. */
+    summary: text("summary").notNull(),
+    /** The plan and next steps. */
+    plan: text("plan").notNull(),
+    /** `created_at`: when it was first added; `updated_at`: the last edit. */
+    ...timestamps,
+  },
+  (table) => [
+    check("consultation_notes_summary_length_check", sql`char_length(${table.summary}) between 1 and ${sql.raw(String(NOTE_MAX_LENGTH))}`),
+    check("consultation_notes_plan_length_check", sql`char_length(${table.plan}) between 1 and ${sql.raw(String(NOTE_MAX_LENGTH))}`),
+  ],
+);
+
 export type DepartmentRow = typeof departments.$inferSelect;
 export type DoctorRow = typeof doctors.$inferSelect;
 export type AvailabilityRow = typeof doctorAvailability.$inferSelect;
@@ -308,3 +335,4 @@ export type BookingStatus = (typeof bookingStatus.enumValues)[number];
 export type PaymentRow = typeof payments.$inferSelect;
 export type PaymentStatus = (typeof paymentStatus.enumValues)[number];
 export type ConsultationCallRow = typeof consultationCalls.$inferSelect;
+export type ConsultationNoteRow = typeof consultationNotes.$inferSelect;

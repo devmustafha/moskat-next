@@ -30,7 +30,7 @@ export default async function DoctorPatientPage({ params }: Props) {
       <PageHeader
         title={patient.name}
         breadcrumbs={[{ label: "Consultation queue", href: "/doctor/queue" }]}
-        description="Your consultations with this patient. Bookings with other doctors aren’t shown."
+        description="Your consultations with this patient and your summaries of them. Bookings and summaries from other doctors aren’t shown."
       />
       <Container className="grid gap-8 pb-section">
         <Card className="max-w-xl">
