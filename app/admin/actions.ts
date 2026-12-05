@@ -1,13 +1,16 @@
 "use server";
 
+import { randomBytes } from "node:crypto";
 import { APIError } from "better-auth/api";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { ActionState } from "@/components/admin/action-form";
+import { adminDoctorProfileSchema, profileFormValues } from "@/lib/admin/doctor-profile";
 import {
   cancelBookingAsHospital,
+  createDoctorProfile,
   findLinkedAccount,
   findUnlinkedDoctor,
   linkDoctorAccount,
@@ -17,7 +20,9 @@ import {
   restoreDoctor,
   updateDepartment,
   updateDoctorPricing,
+  updateDoctorProfileAsAdmin,
 } from "@/lib/admin/queries";
+import { sendDoctorInvite } from "@/lib/auth/invite";
 import { type AdminSession, authFor, getSessionOn, isAdmin } from "@/lib/auth/session";
 import { sendCancellationEmail } from "@/lib/booking/email";
 import { createMailer } from "@/lib/email/resend";
@@ -25,7 +30,6 @@ import type { Db } from "@/lib/db/client";
 import { safeErrorSummary } from "@/lib/db/errors";
 import { runWithDb } from "@/lib/db/server";
 import { parseAmountToCents } from "@/lib/money";
-import { siteConfig } from "@/lib/site";
 
 /**
  * Admin server actions. Each is its own endpoint, so each checks the admin session itself (on
@@ -77,19 +81,62 @@ function firstIssue(result: { error: z.ZodError }) {
 
 // Doctors ------------------------------------------------------------------------------------
 
+const NO_DEPARTMENT = "That department no longer exists. Please choose another.";
+
+/** Pages that show doctor profiles, refreshed after a change. */
+function refreshDoctorPages(slug: string) {
+  for (const path of ["/admin/doctors", "/doctors", `/doctors/${slug}`]) revalidatePath(path);
+}
+
+/** Add a doctor profile, then open it (where its account can be created and invited). */
+export async function createDoctorProfileAction(_previous: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = adminDoctorProfileSchema.safeParse(profileFormValues(formData));
+  if (!parsed.success) return error(firstIssue(parsed));
+
+  return asAdmin("createDoctorProfile", async (db, admin) => {
+    const result = await createDoctorProfile(db, admin, parsed.data);
+    if (!result.ok) return error(NO_DEPARTMENT);
+    refreshDoctorPages(result.slug);
+    return { redirectTo: `/admin/doctors/${result.id}?notice=created` };
+  });
+}
+
+/** Change a doctor profile's details. Its web address stays the same. */
+export async function updateDoctorProfileAction(_previous: ActionState, formData: FormData): Promise<ActionState> {
+  const doctorId = id.safeParse(formData.get("doctorId"));
+  if (!doctorId.success) return error("Please reload the page and try again.");
+  const parsed = adminDoctorProfileSchema.safeParse(profileFormValues(formData));
+  if (!parsed.success) return error(firstIssue(parsed));
+
+  return asAdmin("updateDoctorProfile", async (db, admin) => {
+    const result = await updateDoctorProfileAsAdmin(db, admin, doctorId.data, parsed.data);
+    if (!result.ok) return result.reason === "no_department" ? error(NO_DEPARTMENT) : error("This doctor profile no longer exists.");
+    refreshDoctorPages(result.slug);
+    return success("Saved. The public profile shows the changes now.");
+  });
+}
+
 const doctorAccountSchema = z.object({
   doctorId: id,
-  name: text("Name", 120),
   email: z.email("Enter a valid email address.").max(254).transform((value) => value.trim().toLowerCase()),
-  password: z
-    .string()
-    .min(siteConfig.auth.minPasswordLength, `At least ${siteConfig.auth.minPasswordLength} characters.`)
-    .max(siteConfig.auth.maxPasswordLength),
 });
 
+/** Best effort: the account stands either way; a failed invite can be sent again. Logs the user id only. */
+async function inviteDoctor(db: Db, user: { id: string; name: string; email: string }) {
+  try {
+    await sendDoctorInvite(db, user);
+    return true;
+  } catch (cause) {
+    console.error(`doctor invite email failed for user ${user.id}: ${safeErrorSummary(cause)}`);
+    return false;
+  }
+}
+
 /**
- * Create a doctor account and link it to an unlinked profile. If linking fails after the account
- * was created, the account is banned so no unlinked doctor account is left able to sign in.
+ * Create a doctor account for an unlinked profile, link it, and email the doctor an invite to set
+ * their password. The account gets a random password nobody sees, so it can't be used until the
+ * doctor sets their own. If linking fails after the account was created, the account is banned so
+ * no unlinked doctor account is left able to sign in.
  */
 export async function createDoctorAccountAction(_previous: ActionState, formData: FormData): Promise<ActionState> {
   const parsed = doctorAccountSchema.safeParse(Object.fromEntries(formData));
@@ -97,7 +144,8 @@ export async function createDoctorAccountAction(_previous: ActionState, formData
   const input = parsed.data;
 
   return asAdmin("createDoctorAccount", async (db, admin) => {
-    if (!(await findUnlinkedDoctor(db, admin, input.doctorId))) return error("This doctor already has an account.");
+    const doctor = await findUnlinkedDoctor(db, admin, input.doctorId);
+    if (!doctor) return error("This doctor already has an account.");
 
     // With the admin's own headers, so Better Auth checks the admin's permissions too.
     const auth = authFor(db);
@@ -105,7 +153,7 @@ export async function createDoctorAccountAction(_previous: ActionState, formData
     let userId: string;
     try {
       const { user } = await auth.api.createUser({
-        body: { name: input.name, email: input.email, password: input.password, role: "doctor" },
+        body: { name: doctor.name, email: input.email, password: randomBytes(32).toString("base64url"), role: "doctor" },
         headers: requestHeaders,
       });
       userId = user.id;
@@ -120,8 +168,25 @@ export async function createDoctorAccountAction(_previous: ActionState, formData
       return error("The account was created but couldn’t be linked, so it has been blocked. Please try again.");
     }
 
+    const sent = await inviteDoctor(db, { id: userId, name: doctor.name, email: input.email });
     // The form is replaced by the account details, so the confirmation is shown by the page.
-    return { redirectTo: `/admin/doctors?notice=account-created&doctor=${input.doctorId}` };
+    return { redirectTo: `/admin/doctors?notice=${sent ? "invited" : "invite-failed"}&doctor=${input.doctorId}` };
+  });
+}
+
+/** Email the doctor a new invite link. Earlier links (and any pending password reset) stop working. */
+export async function resendDoctorInviteAction(_previous: ActionState, formData: FormData): Promise<ActionState> {
+  const doctorId = id.safeParse(formData.get("doctorId"));
+  if (!doctorId.success) return error("Please reload the page and try again.");
+
+  return asAdmin("resendDoctorInvite", async (db, admin) => {
+    const account = await findLinkedAccount(db, admin, doctorId.data);
+    if (!account) return error("This doctor has no account yet.");
+    if (account.banned) return error("Unblock the account first, then send the invite.");
+    if (!(await inviteDoctor(db, { id: account.userId, name: account.name, email: account.email }))) {
+      return error("The invite couldn’t be sent. Please try again in a few minutes.");
+    }
+    return success(`Invite sent to ${account.email}. Earlier links no longer work.`);
   });
 }
 

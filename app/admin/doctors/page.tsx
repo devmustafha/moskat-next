@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ActionForm } from "@/components/admin/action-form";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { AdminNotice } from "@/components/admin/admin-notice";
+import { ButtonLink } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { PageHeader } from "@/components/ui/page-header";
 import { type AdminDoctor, listAdminDoctors } from "@/lib/admin/queries";
@@ -10,14 +11,20 @@ import { parseCount, removalNotice } from "@/lib/admin/removal";
 import { requireAdmin } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/server";
 import { siteConfig } from "@/lib/site";
-import { createDoctorAccountAction, removeDoctorAction, restoreDoctorAction, setDoctorAccountBlockedAction } from "../actions";
+import {
+  createDoctorAccountAction,
+  removeDoctorAction,
+  resendDoctorInviteAction,
+  restoreDoctorAction,
+  setDoctorAccountBlockedAction,
+} from "../actions";
 
 export const metadata: Metadata = {
   title: "Doctors",
   robots: { index: false, follow: false },
 };
 
-const { minPasswordLength, maxPasswordLength } = siteConfig.auth;
+const { inviteDays } = siteConfig.auth;
 
 type Props = {
   searchParams: Promise<{
@@ -91,27 +98,35 @@ export default async function AdminDoctorsPage({ searchParams }: Props) {
   const admin = await requireAdmin("/admin/doctors");
   const doctors = await listAdminDoctors(await getDb(), admin);
   const params = await searchParams;
-  const created = params.notice === "account-created" ? doctors.find((doctor) => String(doctor.id) === params.doctor) : undefined;
+  const invited = params.notice === "invited" || params.notice === "invite-failed" ? doctors.find((doctor) => String(doctor.id) === params.doctor) : undefined;
   const change = changeNotice(params, doctors);
 
   return (
     <>
       <PageHeader
         title="Doctors"
-        description="Give each doctor a sign-in account linked to their profile: they then see their own schedule, consultation queue and patients, and nothing else. Removing a doctor takes them off the site and cancels their upcoming bookings; you can restore them later."
+        description="Add doctors and edit their profiles, and give each one a sign-in account: they then see their own schedule, consultation queue and patients, and nothing else. Removing a doctor takes them off the site and cancels their upcoming bookings; you can restore them later."
       />
       <AdminNav current="/admin/doctors" />
       {change && <AdminNotice tone={change.tone}>{change.text}</AdminNotice>}
-      {created?.account && (
-        <AdminNotice>
-          Account created for {created.name} ({created.account.email}). Give them their first password securely; they
-          can change it under Your account.
-        </AdminNotice>
-      )}
-      <Container className="pb-section">
+      {invited?.account &&
+        (params.notice === "invited" ? (
+          <AdminNotice>
+            Account created for {invited.name}. We’ve emailed {invited.account.email} a link to set their password; it works for{" "}
+            {inviteDays} days.
+          </AdminNotice>
+        ) : (
+          <AdminNotice tone="warning">
+            Account created for {invited.name} ({invited.account.email}), but the invite email couldn’t be sent. Use Resend invite below.
+          </AdminNotice>
+        ))}
+      <Container className="grid gap-6 pb-section">
+        <ButtonLink href="/admin/doctors/new" className="justify-between sm:w-fit">
+          Add a doctor
+        </ButtonLink>
         <ul className="divide-y rounded-card border border-line">
           {doctors.map((doctor) => (
-            <li key={doctor.id} className="grid gap-4 p-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] md:px-6">
+            <li key={doctor.id} id={`doctor-${doctor.id}`} className="grid scroll-mt-24 gap-4 p-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] md:px-6">
               <div className="grid content-start gap-1 text-small">
                 {doctor.isActive ? (
                   <Link href={`/doctors/${doctor.slug}`} className="link text-h4">
@@ -121,7 +136,10 @@ export default async function AdminDoctorsPage({ searchParams }: Props) {
                   <span className="text-h4 text-ink-muted">{doctor.name}</span>
                 )}
                 <span className="text-ink-muted">
-                  {doctor.specialty} · {doctor.department}
+                  {doctor.specialty} · {doctor.department} ·{" "}
+                  <Link href={`/admin/doctors/${doctor.id}`} className="link">
+                    Edit profile
+                  </Link>
                 </span>
                 {!doctor.isActive && (
                   <span className="mt-1 inline-flex w-fit rounded-full bg-alert-soft px-2.5 py-1 text-caption font-medium text-alert">Removed from the site</span>
@@ -166,37 +184,30 @@ export default async function AdminDoctorsPage({ searchParams }: Props) {
                     <input type="hidden" name="doctorId" value={doctor.id} />
                     <input type="hidden" name="ban" value={doctor.account.banned ? "false" : "true"} />
                   </ActionForm>
+                  {!doctor.account.banned && (
+                    <ActionForm
+                      action={resendDoctorInviteAction}
+                      submitLabel="Resend invite"
+                      pendingLabel="Sending…"
+                      confirm="Email a new link to set the password? Earlier links stop working."
+                      variant="outline"
+                    >
+                      <input type="hidden" name="doctorId" value={doctor.id} />
+                    </ActionForm>
+                  )}
                 </div>
               ) : (
                 <details className="text-small">
                   <summary className="cursor-pointer font-medium">Create sign-in account</summary>
-                  <ActionForm action={createDoctorAccountAction} submitLabel="Create account" pendingLabel="Creating…" className="mt-4">
+                  <ActionForm action={createDoctorAccountAction} submitLabel="Create account and invite" pendingLabel="Creating…" className="mt-4">
                     <input type="hidden" name="doctorId" value={doctor.id} />
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <label className="grid gap-2 text-caption font-medium">
-                        Name
-                        <input name="name" defaultValue={doctor.name} required maxLength={120} autoComplete="off" className="field" />
-                      </label>
-                      <label className="grid gap-2 text-caption font-medium">
-                        Email
-                        <input name="email" type="email" required maxLength={254} autoComplete="off" className="field" />
-                      </label>
-                      <label className="grid gap-2 text-caption font-medium sm:col-span-2">
-                        First password
-                        <input
-                          name="password"
-                          type="password"
-                          required
-                          minLength={minPasswordLength}
-                          maxLength={maxPasswordLength}
-                          autoComplete="new-password"
-                          className="field"
-                        />
-                        <span className="font-normal text-ink-muted">
-                          At least {minPasswordLength} characters. Ask the doctor to change it after signing in.
-                        </span>
-                      </label>
-                    </div>
+                    <label className="grid gap-2 text-caption font-medium sm:max-w-sm">
+                      Doctor’s email
+                      <input name="email" type="email" required maxLength={254} autoComplete="off" className="field" />
+                      <span className="font-normal text-ink-muted">
+                        We email them a link to set their own password (it works for {inviteDays} days). You never see or send a password.
+                      </span>
+                    </label>
                   </ActionForm>
                 </details>
               )}
