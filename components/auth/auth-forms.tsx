@@ -296,12 +296,17 @@ export function ForgotPasswordForm() {
   );
 }
 
+const INVITE_EXPIRED = `Invite links work once, for ${siteConfig.auth.inviteDays} days. Ask the hospital to send you a new one, or use “Forgot password?” on the sign-in page.`;
+
 /**
  * Choose a new password from an emailed link (/reset-password#token=…). The token is read from
  * the URL fragment, which never reaches the server, then removed from the address bar. A
  * successful reset signs out every session, so the person signs in again with the new password.
+ *
+ * `invite`: a new doctor choosing their first password from the hospital's invite email
+ * (/set-password). The same token and endpoint as a reset; only the wording differs.
  */
-export function ResetPasswordForm() {
+export function ResetPasswordForm({ invite = false }: { invite?: boolean } = {}) {
   const hydrated = useHydrated();
   // undefined: not read yet (before hydration); null: the link had no token.
   const [token, setToken] = useState<string | null | undefined>(undefined);
@@ -329,7 +334,8 @@ export function ResetPasswordForm() {
     const { error } = await authClient.resetPassword({ newPassword, token });
     setPending(false);
     if (error) {
-      setError(describeError(error, "reset-password"));
+      const message = describeError(error, "reset-password");
+      setError(invite && message.startsWith("This link has expired") ? INVITE_EXPIRED : message);
       return;
     }
     setDone(true);
@@ -338,12 +344,23 @@ export function ResetPasswordForm() {
   if (done) {
     return (
       <div role="status" className="grid gap-3 text-small">
-        <p className="font-medium text-ink">Your password has been changed</p>
-        <p className="text-ink-muted">For your security, you’ve been signed out on every device. Sign in with your new password.</p>
+        <p className="font-medium text-ink">{invite ? "Your password is set" : "Your password has been changed"}</p>
+        <p className="text-ink-muted">
+          {invite ? "Sign in with your email and the password you just chose." : "For your security, you’ve been signed out on every device. Sign in with your new password."}
+        </p>
         {/* A full page load, so the header no longer shows the old session. */}
         <a href="/sign-in" className="link justify-self-start">
           Sign in
         </a>
+      </div>
+    );
+  }
+
+  if (token === null && invite) {
+    return (
+      <div role="alert" className="grid gap-3 text-small">
+        <p className="font-medium text-ink">This link doesn’t work</p>
+        <p className="text-ink-muted">{INVITE_EXPIRED}</p>
       </div>
     );
   }
@@ -365,12 +382,12 @@ export function ResetPasswordForm() {
   return (
     <form method="post" onSubmit={onSubmit} className="grid gap-5">
       <FormError message={error} />
-      {error?.startsWith("This link has expired") && (
+      {!invite && error?.startsWith("This link has expired") && (
         <Link href="/forgot-password" className="link -mt-2 justify-self-start text-small">
           Ask for a new link
         </Link>
       )}
-      <Field label="New password" hint={`At least ${minPasswordLength} characters. A short phrase is easier to remember.`}>
+      <Field label={invite ? "Password" : "New password"} hint={`At least ${minPasswordLength} characters. A short phrase is easier to remember.`}>
         <input
           name="newPassword"
           type="password"
@@ -381,11 +398,11 @@ export function ResetPasswordForm() {
           className="field"
         />
       </Field>
-      <Field label="Repeat new password">
+      <Field label={invite ? "Repeat password" : "Repeat new password"}>
         <input name="confirmPassword" type="password" autoComplete="new-password" required maxLength={maxPasswordLength} className="field" />
       </Field>
       <Button type="submit" disabled={pending || !hydrated || !token} className="justify-between">
-        {pending ? "Saving…" : "Save new password"}
+        {pending ? "Saving…" : invite ? "Save password" : "Save new password"}
       </Button>
     </form>
   );

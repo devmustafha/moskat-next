@@ -47,3 +47,22 @@ export function passwordChangedEmail({ name, resetUrl }: { name: string; resetUr
     html: page("Your password was changed", paragraphs, { href: resetUrl, label: "Reset your password" }),
   };
 }
+
+/**
+ * A new doctor's invite: a link to set the password for the account the hospital created. `url`
+ * carries the token after "#", like the reset link. Never contains a password.
+ */
+export function doctorInviteEmail({ name, email, url, days }: { name: string; email: string; url: string; days: number }): AccountEmail {
+  const subject = `Set up your ${siteConfig.name} doctor account`;
+  const paragraphs = [
+    `Hello ${name},`,
+    `${siteConfig.name} has created a doctor account for you. Your sign-in email is ${email}. Use the link below to choose your password. It works once, for ${days} days.`,
+    "After that, sign in to see your consultation queue, set your weekly hours and edit your profile.",
+    `If you weren’t expecting this, you can ignore this email, or contact the hospital: ${siteConfig.contact.email.label}.`,
+  ];
+  return {
+    subject,
+    text: [...paragraphs.slice(0, 2), "", `Choose your password: ${url}`, "", ...paragraphs.slice(2)].join("\n"),
+    html: page("Set up your doctor account", paragraphs, { href: url, label: "Choose your password" }),
+  };
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isReservedTestAddress } from "@/lib/email/addresses";
-import { passwordChangedEmail, passwordResetEmail } from "./account-emails";
+import { doctorInviteEmail, passwordChangedEmail, passwordResetEmail } from "./account-emails";
 
 const url = "https://moskat.example/reset-password#token=abc123";
 
@@ -40,5 +40,24 @@ describe("isReservedTestAddress", () => {
     for (const email of ["a@gmail.com", "a@test.com.ng", "a@examples.com", "a@contest.ng"]) {
       expect(isReservedTestAddress(email)).toBe(false);
     }
+  });
+});
+
+describe("doctorInviteEmail", () => {
+  const invite = "https://moskat.example/set-password#token=abc123";
+
+  it("carries the link, the sign-in email and how long it works, and no password", () => {
+    const email = doctorInviteEmail({ name: "Dr. Ada Okafor", email: "ada@hospital.example", url: invite, days: 3 });
+    expect(email.subject).toContain("doctor account");
+    expect(email.text).toContain(invite);
+    expect(email.text).toContain("ada@hospital.example");
+    expect(email.text).toContain("3 days");
+    expect(email.html).toContain(`href="${invite}"`);
+    expect(email.text).not.toMatch(/(temporary|first|your) password (is|:)/i);
+  });
+
+  it("escapes the name in the HTML", () => {
+    const { html } = doctorInviteEmail({ name: "<b>x</b>", email: "a@b.example", url: invite, days: 3 });
+    expect(html).not.toContain("<b>x</b>");
   });
 });

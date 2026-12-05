@@ -187,9 +187,10 @@ are `patient` (public sign-up), `doctor` and `admin` (assigned by an admin).
   page needs a non-cancelled booking with that doctor and shows only that doctor's bookings;
   anyone else is a 404.
 - **Admins** use `/admin/bookings` (cancel on the hospital's behalf, mark as missed),
-  `/admin/doctors` (create a doctor's account and link it to their profile; block or unblock it,
-  which also hides the doctor from the site and from booking while blocked;
-  remove a doctor from the hospital or restore them, see below),
+  `/admin/doctors` (add or edit a doctor profile, see below; create a doctor's account, linked to
+  their profile, and email them an invite; block or unblock it, which also hides the doctor from
+  the site and from booking while blocked; remove a doctor from the hospital or restore them,
+  see below),
   `/admin/pricing` (fee) and `/admin/departments` (page text, listed or not). Admins
   can't impersonate, delete accounts or open the doctor and patient areas. Changing an account's
   role away from `doctor` unlinks its profile. Known limit: an admin could still create a doctor
@@ -370,7 +371,26 @@ up to 4,000 characters each). The rules are in `lib/consultation/notes.ts` and a
 
   It's refused while one of their consultations is in progress. **Restore** puts them back and
   unblocks the account, if removal blocked it. The cancelled bookings stay cancelled.
-- **Edit doctors, hours and time off** with `npm run db:studio` (owner connection). Weekly hours
+- **Add a doctor** on `/admin/doctors/new`, and edit one on `/admin/doctors/<id>`:
+  - **What the admin sets:** name, specialty, department, years of experience and fee, plus a
+    starting point for the languages, qualifications, interests and biography. The doctor can edit
+    those last four, and the fee, later themselves.
+  - **Rules:** in `lib/admin/doctor-profile.ts`, unit-tested.
+  - **Web address:** made from the name ("Dr. Ada Okafor" → `/doctors/ada-okafor`, or `-2` if
+    that's taken). It never changes on a rename, so links and bookings keep working.
+  - **On the site:** a new profile is listed straight away, with initials until a photo is added.
+    Photos are still set in the database. Patients can book once the doctor has an account and
+    weekly hours.
+- **Invite a doctor:** on `/admin/doctors`, **Create account and invite** takes only the doctor's
+  email.
+  - The account is created with a random password nobody sees and linked to the profile.
+  - The doctor gets an email with a link to `/set-password`, which works once for 3 days
+    (`siteConfig.auth.inviteDays`).
+  - The invite is a Better Auth password-reset token with a longer life, stored the same hashed
+    way (`lib/auth/invite.ts`), so the same endpoint and password rules apply. `auth:check` checks
+    this still holds.
+  - **Resend invite** sends a new link and cancels the earlier ones.
+- **Edit photos, hours and time off** with `npm run db:studio` (owner connection). Weekly hours
   (`doctor_availability`) are local wall-clock times in the doctor's `time_zone`; time off
   (`doctor_time_off`) is a UTC time range.
 - **Consultation length:** every consultation is 30 minutes, for every doctor
