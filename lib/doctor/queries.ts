@@ -3,6 +3,8 @@ import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, notInArray, or } fro
 import type { DoctorSession } from "@/lib/auth/session";
 import { fitsWeeklyHours } from "@/lib/booking/slots";
 import type { Db } from "@/lib/db/client";
+import type { ChatMessage } from "@/lib/consultation/chat";
+import { listMessages } from "@/lib/consultation/chat-queries";
 import { type ConsultationNote, bookingHasNote, noteFields } from "@/lib/consultation/note-queries";
 import { type ConsultationNoteInput, noteWindow } from "@/lib/consultation/notes";
 import {
@@ -247,7 +249,8 @@ export async function listPastDoctorConsultations(db: Db, doctor: DoctorSession,
   return { timeZone, bookings: rows };
 }
 
-export type DoctorConsultation = QueueBooking & { timeZone: string; note: ConsultationNote | null };
+/** `messages`: the in-call chat, oldest first. */
+export type DoctorConsultation = QueueBooking & { timeZone: string; note: ConsultationNote | null; messages: ChatMessage[] };
 
 /** One of this doctor's bookings with its summary, or null (another doctor's, or no such booking). */
 export async function getDoctorConsultation(db: Db, doctor: DoctorSession, bookingId: string): Promise<DoctorConsultation | null> {
@@ -261,7 +264,9 @@ export async function getDoctorConsultation(db: Db, doctor: DoctorSession, booki
       .limit(1),
     doctorTimeZone(db, doctor),
   ]);
-  return row ? { ...row, timeZone } : null;
+  if (!row) return null;
+  // The booking is this doctor's (checked above), so its chat is theirs to read.
+  return { ...row, timeZone, messages: await listMessages(db, row.id) };
 }
 
 /** What the "summary added" email needs; no clinical text. */

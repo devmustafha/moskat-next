@@ -46,3 +46,8 @@ export function isConsultationTokenRateLimited(db: Db, userId: string, now = Dat
 export function isConsultationCallRateLimited(db: Db, userId: string, now = Date.now()) {
   return isRateLimited(db, `consult-call:${userId}`, siteConfig.consultation.callRequestsPerMinute, now);
 }
+
+/** In-call chat polls and sends, per signed-in user: separate from the call's own allowance. */
+export function isConsultationChatRateLimited(db: Db, userId: string, now = Date.now()) {
+  return isRateLimited(db, `consult-chat:${userId}`, siteConfig.consultation.chatRequestsPerMinute, now);
+}

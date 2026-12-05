@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert, CircleStop, Clock, Mic, MicOff, PhoneOff, SwitchCamera, Video, VideoOff, Volume2, WifiOff } from "lucide-react";
+import { CircleAlert, CircleStop, Clock, MessageSquare, Mic, MicOff, PhoneOff, SwitchCamera, Video, VideoOff, Volume2, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -10,7 +10,9 @@ import { formatCountdown } from "@/lib/consultation/call-ui";
 import { formatTime, initialsOf } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ControlButton, DevicePicker, MicLevel, NetworkIndicator } from "./call-parts";
+import { ChatPanel } from "./chat-panel";
 import { type ConsultationCall, useConsultationCall } from "./use-consultation-call";
+import { type ConsultationChat, useConsultationChat } from "./use-consultation-chat";
 
 export type CallClientProps = {
   bookingId: string;
@@ -48,6 +50,8 @@ function useNow(intervalMs = 1000) {
  */
 export default function CallClient(props: CallClientProps) {
   const call = useConsultationCall({ bookingId: props.bookingId, role: props.role, timeZone: props.timeZone });
+  // Kept here, not in the call stage, so the messages survive leaving and rejoining.
+  const chat = useConsultationChat({ bookingId: props.bookingId, role: props.role, active: call.phase === "in-call" });
   const now = useNow();
 
   switch (call.phase) {
@@ -58,7 +62,7 @@ export default function CallClient(props: CallClientProps) {
         </Outcome>
       );
     case "in-call":
-      return <CallStage call={call} now={now} {...props} />;
+      return <CallStage call={call} chat={chat} now={now} {...props} />;
     case "left": {
       const canRejoin = (call.problem?.retry ?? true) && now < new Date(props.hardStopAt);
       return (
@@ -210,16 +214,21 @@ function Lobby({ call, now, peerName, timeZone, startsAt, endsAt, opensAt, role 
         <ul className="grid gap-2 border-t pt-5 text-caption text-ink-muted">
           <li>Find a quiet, private place. Headphones help others hear you clearly.</li>
           <li>Keep this page open during the call. {role === "patient" ? "Your doctor" : "Your patient"} can’t see you until you join.</li>
-          <li>Calls are not recorded.</li>
+          <li>Calls are not recorded. Messages you send in the call’s chat are kept with your consultation.</li>
         </ul>
       </div>
     </div>
   );
 }
 
-function CallStage({ call, now, peerName, timeZone, endsAt, hardStopAt, role }: ViewProps) {
+function CallStage({ call, chat, now, peerName, timeZone, endsAt, hardStopAt, role }: ViewProps & { chat: ConsultationChat }) {
   const [coarsePointer] = useState(() => window.matchMedia("(pointer: coarse)").matches);
   const stage = useRef<HTMLDivElement>(null);
+  const chatButton = useRef<HTMLButtonElement>(null);
+  const closeChat = () => {
+    chat.setOpen(false);
+    chatButton.current?.focus();
+  };
   const { local, peer, actions } = call;
   const hardStop = new Date(hardStopAt);
   const closingSoon = hardStop.getTime() - now.getTime() <= CLOSING_WARNING_MS;
@@ -247,9 +256,10 @@ function CallStage({ call, now, peerName, timeZone, endsAt, hardStopAt, role }: 
   return (
     <div ref={stage} tabIndex={-1} role="region" aria-label={`Video call with ${peerName}`} className="fixed inset-0 z-50 flex flex-col bg-ink text-white focus:outline-none">
       <div className="relative flex-1 overflow-hidden">
-        <div ref={call.remoteVideoRef} className={cn("absolute inset-0", !peer.video && "invisible")} />
+        {/* On wider screens the open chat sits beside the video (sm:right-96 = its width), not over it. */}
+        <div ref={call.remoteVideoRef} className={cn("absolute inset-0", !peer.video && "invisible", chat.open && "sm:right-96")} />
         {peerStatus && (
-          <div className="absolute inset-0 grid place-items-center p-8 text-center">
+          <div className={cn("absolute inset-0 grid place-items-center p-8 text-center", chat.open && "sm:right-96")}>
             <div className="grid justify-items-center gap-4">
               <span aria-hidden="true" className="grid size-20 place-items-center rounded-full bg-white/10 text-h3">
                 {initialsOf(peerName)}
@@ -261,7 +271,7 @@ function CallStage({ call, now, peerName, timeZone, endsAt, hardStopAt, role }: 
           </div>
         )}
 
-        <div className="absolute inset-x-0 top-0 grid gap-3 p-4 pt-[max(env(safe-area-inset-top),1rem)]">
+        <div className={cn("absolute inset-x-0 top-0 grid gap-3 p-4 pt-[max(env(safe-area-inset-top),1rem)]", chat.open && "sm:right-96")}>
           <div className="flex items-center justify-between gap-3">
             <span className="glass flex min-w-0 items-center gap-2 rounded-full px-4 py-2 text-caption">
               <span className="truncate font-medium">{peerName}</span>
@@ -285,7 +295,12 @@ function CallStage({ call, now, peerName, timeZone, endsAt, hardStopAt, role }: 
           </div>
         </div>
 
-        <div className="absolute right-4 bottom-4 aspect-3/4 w-28 overflow-hidden rounded-field border border-white/20 bg-ink sm:aspect-video sm:w-48">
+        <div
+          className={cn(
+            "absolute right-4 bottom-4 aspect-3/4 w-28 overflow-hidden rounded-field border border-white/20 bg-ink sm:aspect-video sm:w-48",
+            chat.open && "sm:right-100",
+          )}
+        >
           <div ref={call.localVideoRef} className={cn("absolute inset-0", !(local.cam && local.camOn) && "invisible")} />
           {!(local.cam && local.camOn) && (
             <span className="absolute inset-0 grid place-items-center text-white/70">
@@ -293,6 +308,11 @@ function CallStage({ call, now, peerName, timeZone, endsAt, hardStopAt, role }: 
             </span>
           )}
         </div>
+
+        {chat.open && <ChatPanel chat={chat} role={role} peerName={peerName} timeZone={timeZone} onClose={closeChat} />}
+        <p aria-live="polite" className="sr-only">
+          {chat.latestFromPeer && `Message from ${peerName}: ${chat.latestFromPeer.body}`}
+        </p>
       </div>
 
       <div className="flex flex-wrap items-center justify-center gap-3 px-4 pt-3 pb-[max(env(safe-area-inset-bottom),1rem)]">
@@ -312,6 +332,21 @@ function CallStage({ call, now, peerName, timeZone, endsAt, hardStopAt, role }: 
           disabled={!local.cam}
           onClick={() => void actions.toggleCamera()}
         />
+        <button
+          ref={chatButton}
+          type="button"
+          onClick={() => (chat.open ? closeChat() : chat.setOpen(true))}
+          aria-label={chat.unread ? `Chat, ${chat.unread} new` : "Chat"}
+          aria-expanded={chat.open}
+          title="Chat"
+          className={cn(
+            "relative grid size-12 shrink-0 place-items-center rounded-full transition-colors duration-200 ease-out-soft sm:size-14",
+            chat.open ? "bg-white text-ink hover:bg-white/90" : "bg-white/15 text-white hover:bg-white/25",
+          )}
+        >
+          <MessageSquare aria-hidden="true" className="size-5" strokeWidth={2} />
+          {chat.unread > 0 && <span aria-hidden="true" className="absolute top-2 right-2 size-2.5 rounded-full bg-alert ring-2 ring-ink" />}
+        </button>
         {coarsePointer && local.cameras.length > 1 && (
           <ControlButton icon={SwitchCamera} label="Switch camera" disabled={!local.cam || !local.camOn} onClick={() => void actions.flipCamera()} />
         )}

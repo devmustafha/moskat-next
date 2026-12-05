@@ -14,7 +14,7 @@
  * It runs the daily maintenance job once, and ends by tripping the sign-in rate limit, which blocks
  * sign-in from this machine for a minute.
  */
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
 import { Client } from "pg";
 import { withDb } from "@/lib/db/client";
@@ -336,6 +336,54 @@ try {
     r = await tokenFor(visitors.A, AY.id);
     check("token: cancelled → 409", r.status === 409 && r.body.error === "cancelled", `${r.status} ${String(r.body.error)}`);
 
+    // In-call chat: the call's own access rule, its own endpoint. Works before any token.
+    const chatMarker = `Chatcheck${run}`;
+    const chatApi = async (visitor: Visitor, bookingId: string, body?: unknown, headers?: Record<string, string>, query = "") => {
+      const path = `/api/consultations/${bookingId}/messages${query}`;
+      const response = body === undefined ? await visitor.request(path, { headers }) : await visitor.request(path, { method: "POST", body, headers });
+      const json = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+      return { status: response.status, body: json, cacheControl: response.headers.get("cache-control") ?? "" };
+    };
+    {
+      const clientId = randomUUID();
+      let m = await chatApi(visitors.A, live.id, { clientId, body: `${chatMarker} from patient` });
+      const sent = m.body.message as { sender?: string; clientId?: string } | undefined;
+      check("chat: the patient sends → 200, sender patient", m.status === 200 && sent?.sender === "patient" && sent.clientId === clientId, `${m.status}`);
+      m = await chatApi(visitors.A, live.id, { clientId, body: `${chatMarker} from patient` });
+      check("chat: the same clientId again → 200", m.status === 200, `${m.status}`);
+      m = await chatApi(visitors.X, live.id, { clientId: randomUUID(), body: `${chatMarker} from doctor`, sender: "patient" });
+      check("chat: the doctor sends; a sender in the body is ignored", m.status === 200 && (m.body.message as { sender?: string }).sender === "doctor", `${m.status}`);
+      m = await chatApi(visitors.X, live.id);
+      const list = (m.body.messages ?? []) as { sender: string; body: string }[];
+      check(
+        "chat: the doctor reads both, once each, never cached",
+        m.status === 200 && list.length === 2 && list[0]?.sender === "patient" && m.body.canSend === true && m.cacheControl.includes("no-store"),
+        `${m.status} ${list.length}`,
+      );
+      m = await chatApi(visitors.A, live.id, undefined, undefined, `?after=${encodeURIComponent(new Date(Date.now() + 60_000).toISOString())}`);
+      check("chat: after a later time → none", m.status === 200 && Array.isArray(m.body.messages) && m.body.messages.length === 0, `${m.status}`);
+      m = await chatApi(visitors.A, live.id, undefined, undefined, "?after=yesterday");
+      check("chat: a malformed after → 400", m.status === 400, `${m.status}`);
+      m = await chatApi(new Visitor(), live.id);
+      check("chat: signed out → 401", m.status === 401, `${m.status}`);
+      for (const [name, visitor] of [["another patient", visitors.B], ["another doctor", visitors.Y], ["an admin", visitors.Admin]] as const) {
+        m = await chatApi(visitor, live.id);
+        check(`chat: ${name} reads → 404`, m.status === 404 && !JSON.stringify(m.body).includes(chatMarker), `${m.status}`);
+        m = await chatApi(visitor, live.id, { clientId: randomUUID(), body: "hello" });
+        check(`chat: ${name} sends → 404`, m.status === 404, `${m.status}`);
+      }
+      m = await chatApi(visitors.A, live.id, { clientId: randomUUID(), body: "hello" }, { origin: "https://evil.example" });
+      check("chat: from another origin → 403", m.status === 403, `${m.status}`);
+      m = await chatApi(visitors.A, live.id, { clientId: randomUUID(), body: "   " });
+      check("chat: an empty message → 400", m.status === 400, `${m.status}`);
+      m = await chatApi(visitors.A, live.id, { clientId: randomUUID(), body: "a".repeat(1001) });
+      check("chat: 1,001 characters → 400", m.status === 400, `${m.status}`);
+      m = await chatApi(visitors.A, AX.id, { clientId: randomUUID(), body: "too early" });
+      check("chat: before the call opens → 409 not_active", m.status === 409 && m.body.error === "not_active", `${m.status} ${String(m.body.error)}`);
+      m = await chatApi(visitors.A, AY.id, { clientId: randomUUID(), body: "cancelled" });
+      check("chat: a cancelled booking → 409 not_active", m.status === 409 && m.body.error === "not_active", `${m.status} ${String(m.body.error)}`);
+    }
+
     const patient = await tokenFor(visitors.A, live.id);
     if (patient.status === 503) {
       console.log("NOTE  token: issuing skipped (503): set AGORA_APP_ID and AGORA_APP_CERTIFICATE on the site to check it");
@@ -416,6 +464,18 @@ try {
       check("token: after the end → 409 ended", r.status === 409 && r.body.error === "ended", `${r.status} ${String(r.body.error)}`);
       c = await callApi(visitors.A, live.id, "attendance", joined);
       check("attendance: joining after the end → 409 ended", c.status === 409 && c.body.error === "ended", `${c.status} ${String(c.body.error)}`);
+      const late = await chatApi(visitors.A, live.id, { clientId: randomUUID(), body: "after the end" });
+      check("chat: sending after the end → 409 ended", late.status === 409 && late.body.error === "ended", `${late.status} ${String(late.body.error)}`);
+      const readable = await chatApi(visitors.A, live.id);
+      check("chat: still readable after the end, canSend false", readable.status === 200 && readable.body.canSend === false, `${readable.status}`);
+      for (const [label, visitor, path, shows] of [
+        ["A: booking page shows the chat", visitors.A, `/account/bookings/${live.id}`, true],
+        ["X: consultation page shows the chat", visitors.X, `/doctor/consultations/${live.id}`, true],
+        ["Admin: /admin/bookings shows no chat", visitors.Admin, "/admin/bookings", false],
+      ] as const) {
+        const pageText = await text(visitor, path);
+        check(label, pageText.status === 200 && pageText.body.includes(chatMarker) === shows, `${pageText.status}`);
+      }
       const [afterEnd] = await sql<{ status: string; ended_by: string; patient_left: boolean }>(
         "select b.status, c.ended_by, c.patient_left_at is not null as patient_left from consultation_bookings b join consultation_calls c on c.booking_id = b.id where b.id = $1",
         [live.id],
@@ -577,6 +637,7 @@ try {
   try {
     const mine = "select id from consultation_bookings where reference like $1";
     const prefix = [`CHK-${run.slice(-5).toUpperCase()}%`];
+    await sql(`delete from consultation_messages where booking_id in (${mine})`, prefix);
     await sql(`delete from consultation_notes where booking_id in (${mine})`, prefix);
     await sql(`delete from consultation_calls where booking_id in (${mine})`, prefix);
     await sql(`delete from payments where booking_id in (${mine})`, prefix);

@@ -51,6 +51,10 @@ export const siteConfig = {
     callRequestsPerMinute: 30,
     /** How often the call screen checks whether the consultation has ended (and has started). */
     statusPollSeconds: 20,
+    /** Chat requests (polls and sends) per minute per signed-in user; a separate allowance from the above. */
+    chatRequestsPerMinute: 60,
+    /** How often the call screen fetches new chat messages. */
+    chatPollSeconds: 3,
     /** The doctor can write and edit a consultation's summary until this long after its scheduled end. */
     noteEditDays: 7,
   },
