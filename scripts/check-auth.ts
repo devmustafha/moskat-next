@@ -144,7 +144,7 @@ async function signUp(name: Who) {
  * Inserts a booking for setup, far in the future so it never collides with real ones (unless
  * `startsAt` is given).
  */
-async function insertBooking(slug: string, patient: Who, status: "confirmed" | "cancelled", hourOffset: number, startsAt = startFor(hourOffset)) {
+async function insertBooking(slug: string, patient: Who, status: "confirmed" | "cancelled" | "completed" | "in_progress", hourOffset: number, startsAt = startFor(hourOffset)) {
   const [row] = await sql<{ id: string; reference: string }>(
     `insert into consultation_bookings
        (reference, manage_token_hash, doctor_id, starts_at, ends_at, status, fee_cents, currency,
@@ -179,7 +179,7 @@ try {
   // Signed out.
   {
     const visitor = new Visitor();
-    for (const path of ["/account", "/account/bookings", "/doctor/queue", "/doctor/hours", "/doctor/profile", "/admin/doctors"]) {
+    for (const path of ["/account", "/account/bookings", "/doctor/queue", "/doctor/consultations", "/doctor/hours", "/doctor/profile", "/admin/doctors"]) {
       const r = await page(visitor, path);
       check(`signed out: ${path} → sign-in`, r.status >= 300 && r.status < 400 && r.location === `/sign-in?next=${encodeURIComponent(path)}`, `${r.status} ${r.location}`);
     }
@@ -229,7 +229,7 @@ try {
     check("A: /account/bookings 200 with A's booking only", list.status === 200 && list.body.includes(AX.reference) && !list.body.includes(BY.reference), `${list.status}`);
     let r = await page(visitors.A, `/account/bookings/${BY.id}`);
     check("A: B's booking is 404", r.status === 404, `${r.status}`);
-    for (const path of ["/doctor/queue", "/doctor/hours", "/doctor/profile", "/admin/bookings"]) {
+    for (const path of ["/doctor/queue", "/doctor/consultations", `/doctor/consultations/${AX.id}`, "/doctor/hours", "/doctor/profile", "/admin/bookings"]) {
       r = await page(visitors.A, path);
       check(`A: ${path} 403`, r.status === 403, `${r.status}`);
     }
@@ -253,16 +253,51 @@ try {
       r = await page(visitors.X, path);
       check(`X: ${path} 403`, r.status === 403, `${r.status}`);
     }
-    for (const path of ["/doctor/hours", "/doctor/profile"]) {
+    for (const path of ["/doctor/hours", "/doctor/profile", "/doctor/consultations", `/doctor/consultations/${AX.id}`]) {
       r = await page(visitors.X, path);
       check(`X: ${path} 200`, r.status === 200, `${r.status}`);
     }
-    for (const path of ["/doctor/queue", "/doctor/hours", "/doctor/profile"]) {
+    r = await page(visitors.X, `/doctor/consultations/${BY.id}`);
+    check("X: /doctor/consultations/<B–Y> 404 (Y's booking)", r.status === 404, `${r.status}`);
+    r = await page(visitors.Y, `/doctor/consultations/${AX.id}`);
+    check("Y: /doctor/consultations/<A–X> 404 (X's booking)", r.status === 404, `${r.status}`);
+    r = await page(visitors.X, "/doctor/consultations/not-a-uuid");
+    check("X: /doctor/consultations/<malformed> 404", r.status === 404, `${r.status}`);
+    for (const path of ["/doctor/queue", "/doctor/consultations", "/doctor/hours", "/doctor/profile"]) {
       r = await page(visitors.Z, path);
       check(`Z (unlinked): ${path} → not-linked page`, r.status >= 300 && r.status < 400 && r.location === "/doctor/not-linked", `${r.status} ${r.location}`);
     }
     const notLinked = await text(visitors.Z, "/doctor/not-linked");
     check("Z: not-linked page shows no bookings", notLinked.status === 200 && !notLinked.body.includes("CHK-"), `${notLinked.status}`);
+  }
+
+  // Consultation summaries: only the booking's doctor and patient read them.
+  {
+    const pastStart = new Date(new Date(startFor(9)).getTime() - 98 * 365 * 86_400_000).toISOString();
+    const done = await insertBooking(slugX, "A", "completed", 9, pastStart);
+    const marker = `Summarycheck${run}`;
+    await sql("insert into consultation_notes (booking_id, summary, plan) values ($1, $2, $3)", [done.id, `${marker} discussed`, `${marker} plan`]);
+    const shows = async (visitor: Visitor, path: string) => {
+      const r = await text(visitor, path);
+      return { status: r.status, has: r.body.includes(marker) };
+    };
+    let r = await shows(visitors.X, `/doctor/consultations/${done.id}`);
+    check("X: own consultation shows its summary", r.status === 200 && r.has, `${r.status}`);
+    r = await shows(visitors.X, `/doctor/patients/${ids.A}`);
+    check("X: patient page shows the summary", r.status === 200 && r.has, `${r.status}`);
+    r = await shows(visitors.A, `/account/bookings/${done.id}`);
+    check("A: own booking shows the summary", r.status === 200 && r.has, `${r.status}`);
+    r = await shows(visitors.B, `/account/bookings/${done.id}`);
+    check("B: A's booking 404, no summary", r.status === 404 && !r.has, `${r.status}`);
+    r = await shows(visitors.Y, `/doctor/consultations/${done.id}`);
+    check("Y: X's consultation 404, no summary", r.status === 404 && !r.has, `${r.status}`);
+    r = await shows(visitors.Admin, "/admin/bookings");
+    check("Admin: /admin/bookings shows no summary", r.status === 200 && !r.has, `${r.status}`);
+    const live = await insertBooking(slugX, "A", "in_progress", 10, new Date(new Date(pastStart).getTime() + 6 * 3_600_000).toISOString());
+    const form = await text(visitors.X, `/doctor/consultations/${live.id}`);
+    check("X: consultation under way shows the summary form", form.status === 200 && form.body.includes('name="summary"') && form.body.includes('name="plan"'), `${form.status}`);
+    const locked = await text(visitors.X, `/doctor/consultations/${done.id}`);
+    check("X: a summary past its window has no form", locked.status === 200 && !locked.body.includes('name="summary"'), `${locked.status}`);
   }
 
   // Video call tokens (before the session checks below, which sign people out).
@@ -395,7 +430,7 @@ try {
       const r = await page(visitors.Admin, path);
       check(`Admin: ${path} 200`, r.status === 200, `${r.status}`);
     }
-    for (const path of ["/doctor/queue", "/doctor/hours", "/doctor/profile", `/doctor/patients/${ids.A}`]) {
+    for (const path of ["/doctor/queue", "/doctor/consultations", `/doctor/consultations/${AX.id}`, "/doctor/hours", "/doctor/profile", `/doctor/patients/${ids.A}`]) {
       const r = await page(visitors.Admin, path);
       check(`Admin: ${path} 403`, r.status === 403, `${r.status}`);
     }
@@ -542,6 +577,7 @@ try {
   try {
     const mine = "select id from consultation_bookings where reference like $1";
     const prefix = [`CHK-${run.slice(-5).toUpperCase()}%`];
+    await sql(`delete from consultation_notes where booking_id in (${mine})`, prefix);
     await sql(`delete from consultation_calls where booking_id in (${mine})`, prefix);
     await sql(`delete from payments where booking_id in (${mine})`, prefix);
     await sql("delete from consultation_bookings where reference like $1", prefix);

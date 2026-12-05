@@ -42,7 +42,7 @@ app/                     Routes (App Router)
   consultations/[id]/    The video call (lobby and call), for the booking's patient and doctor
   sign-in/ sign-up/      Accounts (Better Auth)
   account/               Profile; a patient's bookings and past consultations
-  doctor/                A doctor's queue, schedule and patients
+  doctor/                A doctor's queue, past consultations and summaries, schedule and patients
   admin/                 Bookings, doctors, pricing and departments
   pricing/ contact/ faq/ privacy/ articles/   Content pages
   api/auth/              Better Auth endpoint
@@ -177,7 +177,8 @@ are `patient` (public sign-up), `doctor` and `admin` (assigned by an admin).
 - **Patients** see `/account/bookings` (upcoming, with cancel) and `/account/consultations` (past).
   Only bookings made while signed in are linked to the account (`patient_user_id`); guest bookings
   are never matched by email, since emails aren't verified. Another patient's booking is a 404.
-- **Doctors** see `/doctor/queue` (today's and upcoming consultations), `/doctor` (weekly hours and
+- **Doctors** see `/doctor/queue` (today's and upcoming consultations), `/doctor/consultations`
+  (past ones, with their summaries, see Consultation summaries), `/doctor` (weekly hours and
   time off) and `/doctor/patients/<id>`. They edit their own weekly hours on `/doctor/hours` (from
   today; existing bookings are kept and listed if the new hours don't cover them) and their bio,
   qualifications, languages, interests, experience and fee on `/doctor/profile`. Name,
@@ -320,6 +321,25 @@ left, or at the hard stop if a browser never said so):
   cancelling one flags its payment for a refund.
 
 The job runs daily, so a call nobody ended can show `in_progress` until the next run.
+
+### Consultation summaries
+
+Calls aren't recorded. Instead the doctor writes a short summary of each consultation, with two
+fields: what was discussed, and the plan and next steps (`consultation_notes`, one per booking,
+up to 4,000 characters each). The rules are in `lib/consultation/notes.ts` and are unit-tested:
+
+- **Writing:** on `/doctor/consultations/<bookingId>`. Doctors reach it from **Past consultations**
+  (`/doctor/consultations`), from their queue and patient pages, and from the call screen once the
+  call is over. It opens when the booking is `in_progress` and stays open until 7 days after the
+  scheduled end (`siteConfig.consultation.noteEditDays`). After that it's locked. Cancelled and
+  missed consultations get none.
+- **Reading:** only the booking's doctor (also on `/doctor/patients/<id>`) and its patient (on
+  `/account/bookings/<id>`, with a "Summary" marker in their past consultations). Other doctors and
+  admins can't read it; admin code never queries the table.
+- **Email:** the first save emails the patient that a summary is there, never its text. Edits don't
+  email again.
+- **Keeping it:** it's the patient's medical record. The 90-day purge of names and contact details
+  doesn't touch it, and `moskat_app` can't delete it. It's never logged.
 
 ### Day-to-day
 

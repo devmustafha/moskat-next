@@ -45,7 +45,7 @@ export default function PrivacyPage() {
       title: "How long we keep it",
       body: [
         `We delete your name, email and phone number from the booking ${booking.piiRetentionDays} days after your appointment, or ${booking.piiRetentionDays} days after you cancel. We keep an anonymous record of the appointment time for scheduling.`,
-        "Anything recorded during your consultation becomes part of your medical record, which is covered by the hospital’s main privacy policy.",
+        "Video calls aren’t recorded. After your consultation, your doctor writes a short summary of what you discussed and the plan. Only you (in your account) and that doctor can read it. It’s part of your medical record, so we keep it when your contact details are deleted, and it’s covered by the hospital’s main privacy policy.",
       ],
     },
     {
