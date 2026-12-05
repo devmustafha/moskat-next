@@ -1,9 +1,18 @@
 import "server-only";
-import { and, asc, desc, eq, gt, gte, inArray, isNull, notInArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, notInArray, or } from "drizzle-orm";
 import type { DoctorSession } from "@/lib/auth/session";
 import { fitsWeeklyHours } from "@/lib/booking/slots";
 import type { Db } from "@/lib/db/client";
-import { consultationBookings as bookings, doctorAvailability, doctors, doctorTimeOff, users } from "@/lib/db/schema";
+import { type ConsultationNote, bookingHasNote, noteFields } from "@/lib/consultation/note-queries";
+import { type ConsultationNoteInput, noteWindow } from "@/lib/consultation/notes";
+import {
+  consultationBookings as bookings,
+  consultationNotes as notes,
+  doctorAvailability,
+  doctors,
+  doctorTimeOff,
+  users,
+} from "@/lib/db/schema";
 import { type HoursWindow, planHoursReplacement, toHHMM } from "@/lib/doctor/hours";
 import type { DoctorProfileInput } from "@/lib/doctor/profile";
 import { isoDateIn, startOfDayIn } from "@/lib/format";
@@ -113,6 +122,8 @@ export type QueueBooking = {
   patientUserId: string | null;
   /** A succeeded payment exists, so the booking has a video call (bookings from before payments don't). */
   paid: boolean;
+  /** The doctor has written a summary of the consultation. */
+  hasNote: boolean;
 };
 
 /** The doctor's time zone, for showing their queue and patients' bookings. */
@@ -133,6 +144,7 @@ const queueFields = {
   patientPhone: bookings.patientPhone,
   patientUserId: bookings.patientUserId,
   paid: bookingIsPaid(bookings.id),
+  hasNote: bookingHasNote(bookings.id),
 };
 
 /**
@@ -180,8 +192,8 @@ export type DoctorPatient = {
   name: string;
   email: string;
   timeZone: string;
-  /** This doctor's bookings with the patient only, most recent first. */
-  bookings: QueueBooking[];
+  /** This doctor's bookings with the patient only, most recent first, with their summaries. */
+  bookings: (QueueBooking & { note: ConsultationNote | null })[];
 };
 
 /**
@@ -199,14 +211,125 @@ export async function getDoctorPatient(db: Db, doctor: DoctorSession, patientId:
       .limit(1),
     doctorTimeZone(db, doctor),
     db
-      .select(queueFields)
+      .select({ ...queueFields, note: noteFields })
       .from(bookings)
+      .leftJoin(notes, eq(notes.bookingId, bookings.id))
       .where(and(eq(bookings.doctorId, doctor.doctorId), eq(bookings.patientUserId, patientId)))
       .orderBy(desc(bookings.startsAt))
       .limit(QUEUE_LIMIT),
   ]);
   if (!patient) return null;
   return { ...patient, timeZone, bookings: rows };
+}
+
+// Consultation summaries ------------------------------------------------------------------
+
+/**
+ * Consultations that have taken place (or were due and missed), most recent first: under way now,
+ * or ended. Cancelled bookings and unpaid holds aren't shown.
+ */
+export async function listPastDoctorConsultations(db: Db, doctor: DoctorSession, now = new Date()) {
+  const timeZone = await doctorTimeZone(db, doctor);
+  const rows: QueueBooking[] = await db
+    .select(queueFields)
+    .from(bookings)
+    .where(
+      and(
+        eq(bookings.doctorId, doctor.doctorId),
+        or(
+          eq(bookings.status, "in_progress"),
+          and(inArray(bookings.status, ["confirmed", "completed", "no_show"]), lte(bookings.endsAt, now)),
+        ),
+      ),
+    )
+    .orderBy(desc(bookings.startsAt))
+    .limit(QUEUE_LIMIT);
+  return { timeZone, bookings: rows };
+}
+
+export type DoctorConsultation = QueueBooking & { timeZone: string; note: ConsultationNote | null };
+
+/** One of this doctor's bookings with its summary, or null (another doctor's, or no such booking). */
+export async function getDoctorConsultation(db: Db, doctor: DoctorSession, bookingId: string): Promise<DoctorConsultation | null> {
+  if (!UUID.test(bookingId)) return null;
+  const [[row], timeZone] = await Promise.all([
+    db
+      .select({ ...queueFields, note: noteFields })
+      .from(bookings)
+      .leftJoin(notes, eq(notes.bookingId, bookings.id))
+      .where(and(eq(bookings.id, bookingId), eq(bookings.doctorId, doctor.doctorId)))
+      .limit(1),
+    doctorTimeZone(db, doctor),
+  ]);
+  return row ? { ...row, timeZone } : null;
+}
+
+/** What the "summary added" email needs; no clinical text. */
+export type NoteEmailBooking = {
+  id: string;
+  reference: string;
+  startsAt: Date;
+  feeCents: number;
+  currency: string;
+  patientName: string | null;
+  patientEmail: string | null;
+  doctor: { name: string; specialty: string; timeZone: string };
+};
+
+export type SaveNoteResult =
+  /** `created`: this was the first save (the patient is told once); false for an edit. */
+  | { ok: true; created: boolean; changed: boolean; booking: NoteEmailBooking }
+  | { ok: false; reason: "not_found" | "not_started" | "closed" };
+
+/**
+ * Write or edit the summary of one of this doctor's consultations while its window is open
+ * (lib/consultation/notes.ts). The booking row is locked first, so the status checked is the one
+ * saved against, and two saves of the same summary run one after the other.
+ */
+export async function saveConsultationNote(
+  db: Db,
+  doctor: DoctorSession,
+  bookingId: string,
+  values: ConsultationNoteInput,
+  now = new Date(),
+): Promise<SaveNoteResult> {
+  if (!UUID.test(bookingId)) return { ok: false, reason: "not_found" };
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({
+        id: bookings.id,
+        reference: bookings.reference,
+        status: bookings.status,
+        startsAt: bookings.startsAt,
+        endsAt: bookings.endsAt,
+        feeCents: bookings.feeCents,
+        currency: bookings.currency,
+        patientName: bookings.patientName,
+        patientEmail: bookings.patientEmail,
+        doctor: { name: doctors.name, specialty: doctors.specialty, timeZone: doctors.timeZone },
+      })
+      .from(bookings)
+      .innerJoin(doctors, eq(doctors.id, bookings.doctorId))
+      .where(and(eq(bookings.id, bookingId), eq(bookings.doctorId, doctor.doctorId)))
+      .for("update", { of: bookings })
+      .limit(1);
+    if (!row) return { ok: false, reason: "not_found" };
+
+    const window = noteWindow(row, now);
+    if (window !== "open") return { ok: false, reason: window };
+
+    const { status: _status, endsAt: _endsAt, ...booking } = row;
+    const [existing] = await tx.select({ summary: notes.summary, plan: notes.plan }).from(notes).where(eq(notes.bookingId, row.id)).limit(1);
+    if (!existing) {
+      await tx.insert(notes).values({ bookingId: row.id, ...values, createdAt: now, updatedAt: now });
+      return { ok: true, created: true, changed: true, booking };
+    }
+    if (existing.summary === values.summary && existing.plan === values.plan) {
+      return { ok: true, created: false, changed: false, booking };
+    }
+    await tx.update(notes).set({ ...values, updatedAt: now }).where(eq(notes.bookingId, row.id));
+    return { ok: true, created: false, changed: true, booking };
+  });
 }
 
 // Editing their own profile, rates and weekly hours ------------------------------------------

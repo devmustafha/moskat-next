@@ -2,8 +2,9 @@ import "server-only";
 import { and, asc, desc, eq, gt, inArray, lte } from "drizzle-orm";
 import type { PatientSession } from "@/lib/auth/session";
 import { cancelAsPatient, type CancelResult, type ManagedBooking, selectManagedBookings } from "@/lib/booking/manage";
+import { bookingIdsWithNotes, type ConsultationNote, noteFields } from "@/lib/consultation/note-queries";
 import type { Db } from "@/lib/db/client";
-import { consultationBookings as bookings } from "@/lib/db/schema";
+import { consultationBookings as bookings, consultationNotes as notes } from "@/lib/db/schema";
 
 /**
  * A signed-in patient's own bookings. Every query filters on `patient_user_id = patient.id`,
@@ -32,11 +33,13 @@ export function listUpcomingBookings(db: Db, patient: PatientSession, now = new 
  * Appointments that have taken place (or were missed), most recent first. Includes confirmed
  * bookings that have ended but haven't been marked completed by the daily job yet.
  */
-export function listPastConsultations(db: Db, patient: PatientSession, now = new Date()): Promise<ManagedBooking[]> {
-  return selectManagedBookings(db)
+export async function listPastConsultations(db: Db, patient: PatientSession, now = new Date()): Promise<(ManagedBooking & { hasNote: boolean })[]> {
+  const rows = await selectManagedBookings(db)
     .where(and(ownedBy(patient), lte(bookings.endsAt, now), inArray(bookings.status, ["confirmed", "in_progress", "completed", "no_show"])))
     .orderBy(desc(bookings.startsAt))
     .limit(LIST_LIMIT);
+  const withNotes = await bookingIdsWithNotes(db, rows.map((row) => row.id));
+  return rows.map((row) => ({ ...row, hasNote: withNotes.has(row.id) }));
 }
 
 /** One of the patient's bookings. Anyone else's booking is null, exactly like one that doesn't exist. */
@@ -44,6 +47,21 @@ export async function findPatientBooking(db: Db, patient: PatientSession, id: st
   if (!UUID.test(id)) return null;
   const [row] = await selectManagedBookings(db)
     .where(and(eq(bookings.id, id), ownedBy(patient)))
+    .limit(1);
+  return row ?? null;
+}
+
+/**
+ * The doctor's summary of one of the patient's own consultations, or null (none yet, or not
+ * their booking). Ownership is part of the query, as for `findPatientBooking`.
+ */
+export async function findPatientNote(db: Db, patient: PatientSession, bookingId: string): Promise<ConsultationNote | null> {
+  if (!UUID.test(bookingId)) return null;
+  const [row] = await db
+    .select(noteFields)
+    .from(notes)
+    .innerJoin(bookings, eq(bookings.id, notes.bookingId))
+    .where(and(eq(notes.bookingId, bookingId), ownedBy(patient)))
     .limit(1);
   return row ?? null;
 }
