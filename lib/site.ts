@@ -51,6 +51,8 @@ export const siteConfig = {
     callRequestsPerMinute: 30,
     /** How often the call screen checks whether the consultation has ended (and has started). */
     statusPollSeconds: 20,
+    /** The doctor can write and edit a consultation's summary until this long after its scheduled end. */
+    noteEditDays: 7,
   },
 
   auth: {
