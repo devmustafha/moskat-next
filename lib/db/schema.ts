@@ -19,6 +19,7 @@ import {
 import type { ImageAsset } from "@/lib/images";
 import type { Service } from "@/lib/db/types";
 import { siteConfig } from "@/lib/site";
+import { CHAT_MAX_LENGTH } from "@/lib/consultation/chat";
 import { NOTE_MAX_LENGTH } from "@/lib/consultation/notes";
 import { users } from "@/lib/db/auth-schema";
 
@@ -326,6 +327,35 @@ export const consultationNotes = pgTable(
   ],
 );
 
+/** Who sent a chat message: the booking's doctor or its patient (from their session, never the request). */
+export const consultationSender = pgEnum("consultation_sender", ["doctor", "patient"]);
+
+/**
+ * Text chat during a video call, kept with the consultation. Clinical, like the summary: only the
+ * booking's doctor and its patient may read it (never admins or other doctors), and it is never
+ * logged or emailed. Messages can't be edited or deleted (the website role can only add them), and
+ * the retention purge of contact details doesn't touch them.
+ */
+export const consultationMessages = pgTable(
+  "consultation_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => consultationBookings.id, { onDelete: "restrict" }),
+    sender: consultationSender("sender").notNull(),
+    /** Chosen by the sender's browser, so a retried send is saved once. */
+    clientId: uuid("client_id").notNull(),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("consultation_messages_client_idx").on(table.bookingId, table.clientId),
+    index("consultation_messages_booking_created_idx").on(table.bookingId, table.createdAt),
+    check("consultation_messages_body_length_check", sql`char_length(${table.body}) between 1 and ${sql.raw(String(CHAT_MAX_LENGTH))}`),
+  ],
+);
+
 export type DepartmentRow = typeof departments.$inferSelect;
 export type DoctorRow = typeof doctors.$inferSelect;
 export type AvailabilityRow = typeof doctorAvailability.$inferSelect;
@@ -336,3 +366,4 @@ export type PaymentRow = typeof payments.$inferSelect;
 export type PaymentStatus = (typeof paymentStatus.enumValues)[number];
 export type ConsultationCallRow = typeof consultationCalls.$inferSelect;
 export type ConsultationNoteRow = typeof consultationNotes.$inferSelect;
+export type ConsultationMessageRow = typeof consultationMessages.$inferSelect;
