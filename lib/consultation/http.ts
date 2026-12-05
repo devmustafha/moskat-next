@@ -1,6 +1,6 @@
 import "server-only";
 import { getConsultationActorOn } from "@/lib/auth/session";
-import { isConsultationCallRateLimited } from "@/lib/booking/rate-limit";
+import { isConsultationCallRateLimited, isConsultationChatRateLimited } from "@/lib/booking/rate-limit";
 import type { Db } from "@/lib/db/client";
 import { safeErrorSummary } from "@/lib/db/errors";
 import { runWithDb } from "@/lib/db/server";
@@ -59,7 +59,8 @@ export async function forParticipant(
   id: string,
   label: string,
   handle: (db: Db, consultation: Consultation, now: Date) => Promise<Response>,
-  { checkOrigin = true }: { checkOrigin?: boolean } = {},
+  /** `limit`: which per-user allowance the request counts against (chat polls have their own). */
+  { checkOrigin = true, limit = "call" }: { checkOrigin?: boolean; limit?: "call" | "chat" } = {},
 ) {
   if (checkOrigin && !isSameOrigin(request)) return callError("forbidden_origin");
   const now = new Date();
@@ -67,7 +68,8 @@ export async function forParticipant(
     return await runWithDb(async (db) => {
       const { user, actor } = await getConsultationActorOn(db);
       if (!user) return callError("signed_out");
-      if (await isConsultationCallRateLimited(db, user.id, now.getTime())) return callError("rate_limited", { "retry-after": "60" });
+      const limited = limit === "chat" ? isConsultationChatRateLimited : isConsultationCallRateLimited;
+      if (await limited(db, user.id, now.getTime())) return callError("rate_limited", { "retry-after": "60" });
       const consultation = actor ? await findConsultation(db, actor, id) : null;
       if (!consultation) return callError("not_found");
       return handle(db, consultation, now);
