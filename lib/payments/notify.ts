@@ -7,6 +7,7 @@ import { safeErrorSummary } from "@/lib/db/errors";
 import { consultationBookings } from "@/lib/db/schema";
 import { createMailer } from "@/lib/email/resend";
 import { siteUrl } from "@/lib/origin";
+import { readSiteDetails } from "@/lib/site-details-queries";
 
 /**
  * Email the booking confirmation once a payment has confirmed it. Best effort: the booking stands
@@ -19,6 +20,7 @@ export async function sendPaidConfirmation(db: Db, bookingId: string) {
     if (!booking?.patientName || !booking.patientEmail) return;
     await sendConfirmationEmail(
       createMailer(),
+      await readSiteDetails(db),
       { ...booking, patientName: booking.patientName, patientEmail: booking.patientEmail },
       siteUrl(`/account/bookings/${booking.id}`),
     );

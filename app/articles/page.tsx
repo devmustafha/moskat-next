@@ -5,12 +5,15 @@ import { Section } from "@/components/ui/container";
 import { Grid } from "@/components/ui/grid";
 import { PageHeader } from "@/components/ui/page-header";
 import { articlesByDate } from "@/lib/data/articles";
-import { siteConfig } from "@/lib/site";
+import { getSiteDetails } from "@/lib/site-details-queries";
 
-export const metadata: Metadata = {
-  title: "Health articles",
-  description: `Plain-language health advice written and reviewed by ${siteConfig.name} specialists.`,
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { name } = await getSiteDetails();
+  return {
+    title: "Health articles",
+    description: `Plain-language health advice written and reviewed by ${name} specialists.`,
+  };
+}
 
 export default function ArticlesPage() {
   return (

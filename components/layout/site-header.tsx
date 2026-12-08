@@ -8,6 +8,7 @@ import { getSession, type SessionUser } from "@/lib/auth/session";
 import { safeErrorSummary } from "@/lib/db/errors";
 import { initialsOf } from "@/lib/format";
 import { siteConfig } from "@/lib/site";
+import { getSiteDetails } from "@/lib/site-details-queries";
 import { MobileMenu } from "./mobile-menu";
 import { NavLink } from "./nav-links";
 import { UserMenu, type UserMenuProps } from "./user-menu";
@@ -66,7 +67,7 @@ async function headerSession(): Promise<{ state: "signed-out" } | { state: "sign
 }
 
 export async function SiteHeader() {
-  const session = await headerSession();
+  const [session, site] = await Promise.all([headerSession(), getSiteDetails()]);
   const menu = session.state === "signed-in" ? session.menu : null;
 
   return (
@@ -76,7 +77,7 @@ export async function SiteHeader() {
           <span aria-hidden="true" className="grid size-8 place-items-center rounded-full bg-brand-600">
             <span className="size-2.5 rounded-full bg-white" />
           </span>
-          {siteConfig.name}
+          {site.name}
         </Link>
 
         <nav aria-label="Main" className="hidden lg:block">

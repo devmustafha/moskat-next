@@ -5,7 +5,7 @@ import { Container } from "@/components/ui/container";
 import { requireRole } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/server";
 import { findLinkedDoctorId } from "@/lib/doctor/queries";
-import { siteConfig } from "@/lib/site";
+import { getSiteDetails } from "@/lib/site-details-queries";
 
 export const metadata: Metadata = {
   title: "Account not linked yet",
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 export default async function DoctorNotLinkedPage() {
   const user = await requireRole("doctor", "/doctor/not-linked");
   if ((await findLinkedDoctorId(await getDb(), user.id)) !== null) redirect("/doctor/queue");
-  const { phone } = siteConfig.contact;
+  const { phone } = (await getSiteDetails()).contact;
 
   return (
     <section aria-labelledby="not-linked-title" className="section-y">

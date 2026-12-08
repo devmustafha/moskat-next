@@ -1,6 +1,6 @@
 import { Phone, Siren } from "lucide-react";
 import { buttonClasses } from "@/components/ui/button";
-import { siteConfig } from "@/lib/site";
+import { getSiteDetails } from "@/lib/site-details-queries";
 import { cn } from "@/lib/utils";
 
 type EmergencyNoticeProps = {
@@ -14,8 +14,8 @@ type EmergencyNoticeProps = {
 };
 
 /** States clearly that online consultations are not for emergencies, and who to call instead. */
-export function EmergencyNotice({ variant = "panel", className }: EmergencyNoticeProps) {
-  const { emergencyPhone, publicEmergency } = siteConfig.contact;
+export async function EmergencyNotice({ variant = "panel", className }: EmergencyNoticeProps) {
+  const { emergencyPhone, publicEmergency } = (await getSiteDetails()).contact;
 
   if (variant === "inline") {
     return (

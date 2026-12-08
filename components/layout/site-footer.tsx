@@ -1,9 +1,12 @@
 import Link from "next/link";
+import { AddressLines } from "@/components/shared/address-lines";
 import { Container } from "@/components/ui/container";
 import { siteConfig } from "@/lib/site";
+import { getSiteDetails } from "@/lib/site-details-queries";
 
-export function SiteFooter() {
-  const { contact } = siteConfig;
+export async function SiteFooter() {
+  const site = await getSiteDetails();
+  const { contact } = site;
   return (
     <footer className="bg-ink text-white">
       <Container size="wide" className="grid gap-12 py-16 md:grid-cols-2 lg:grid-cols-[1.2fr_1.6fr_1fr_1.1fr]">
@@ -12,9 +15,9 @@ export function SiteFooter() {
             <span aria-hidden="true" className="grid size-8 place-items-center rounded-full bg-brand-500">
               <span className="size-2.5 rounded-full bg-white" />
             </span>
-            {siteConfig.name}
+            {site.name}
           </p>
-          <p className="mt-4 max-w-xs text-small text-white/70">{siteConfig.description}</p>
+          <p className="mt-4 max-w-xs text-small text-white/70">{site.description}</p>
           <p className="mt-6 text-small">
             <span className="text-white/70">Emergency, 24/7: </span>
             <a href={contact.emergencyPhone.href} className="font-semibold underline underline-offset-2 hover:no-underline">
@@ -64,9 +67,7 @@ export function SiteFooter() {
           <h2 className="text-eyebrow uppercase text-white/60">Contact</h2>
           <address className="mt-5 space-y-3 text-small not-italic text-white/85">
             <p>
-              {contact.address[0]}
-              <br />
-              {contact.address[1]}
+              <AddressLines lines={contact.address} />
             </p>
             <p>
               <a href={contact.phone.href} className="hover:text-white">
@@ -84,11 +85,11 @@ export function SiteFooter() {
         <div>
           <h2 className="text-eyebrow uppercase text-white/60">Opening hours</h2>
           <dl className="mt-5 space-y-3 text-small">
-            {siteConfig.hours.map((entry) => (
-              <div key={entry.service}>
+            {site.hours.map((entry) => (
+              <div key={entry.key}>
                 <dt className="text-white/60">{entry.service}</dt>
                 {entry.times.map((time) => (
-                  <dd key={time.days} className="text-white/85">
+                  <dd key={`${time.days}-${time.hours}`} className="text-white/85">
                     {time.days}: {time.hours}
                   </dd>
                 ))}
@@ -103,7 +104,7 @@ export function SiteFooter() {
         className="flex flex-col gap-2 border-t border-white/15 py-6 text-caption text-white/60 sm:flex-row sm:justify-between"
       >
         <p>
-          © {new Date().getFullYear()} {siteConfig.name}. All rights reserved.
+          © {new Date().getFullYear()} {site.name}. All rights reserved.
         </p>
         <p>Photography from Unsplash.</p>
       </Container>

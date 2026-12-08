@@ -1,15 +1,16 @@
 import { ArrowUpRight, Mail, MapPin, Phone, Siren } from "lucide-react";
 import { ButtonLink } from "@/components/ui/button";
+import { AddressLines } from "@/components/shared/address-lines";
 import { OpeningHours } from "@/components/shared/opening-hours";
 import { Card } from "@/components/ui/card";
 import { Section } from "@/components/ui/container";
 import { Photo } from "@/components/ui/photo";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { images } from "@/lib/images";
-import { siteConfig } from "@/lib/site";
+import { getSiteDetails } from "@/lib/site-details-queries";
 
-export function VisitSection() {
-  const { contact } = siteConfig;
+export async function VisitSection() {
+  const { contact } = await getSiteDetails();
   return (
     <Section id="visit" tone="surface" aria-labelledby="visit-title">
       <SectionHeading
@@ -40,9 +41,7 @@ export function VisitSection() {
                 Address
               </h3>
               <address className="mt-2 text-small not-italic text-ink-muted">
-                {contact.address[0]}
-                <br />
-                {contact.address[1]}
+                <AddressLines lines={contact.address} />
               </address>
               <a
                 href={contact.directionsHref}

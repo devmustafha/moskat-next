@@ -3,10 +3,11 @@ import { isReservedTestAddress } from "@/lib/email/addresses";
 import { doctorInviteEmail, passwordChangedEmail, passwordResetEmail } from "./account-emails";
 
 const url = "https://moskat.example/reset-password#token=abc123";
+const site = { name: "Riverside Hospital", email: "help@riverside.example" };
 
 describe("passwordResetEmail", () => {
   it("carries the link and how long it works, in the text and the HTML", () => {
-    const email = passwordResetEmail({ name: "Ada", url, minutes: 30 });
+    const email = passwordResetEmail({ site, name: "Ada", url, minutes: 30 });
     expect(email.subject).toContain("Reset your");
     expect(email.text).toContain(url);
     expect(email.text).toContain("30 minutes");
@@ -15,7 +16,7 @@ describe("passwordResetEmail", () => {
   });
 
   it("escapes the name in the HTML", () => {
-    const { html } = passwordResetEmail({ name: "<script>x</script>", url, minutes: 30 });
+    const { html } = passwordResetEmail({ site, name: "<script>x</script>", url, minutes: 30 });
     expect(html).not.toContain("<script>");
     expect(html).toContain("&#60;script&#62;");
   });
@@ -23,9 +24,15 @@ describe("passwordResetEmail", () => {
 
 describe("passwordChangedEmail", () => {
   it("says what happened and how to act if it wasn't them", () => {
-    const email = passwordChangedEmail({ name: "Ada", resetUrl: "https://moskat.example/forgot-password" });
+    const email = passwordChangedEmail({ site, name: "Ada", resetUrl: "https://moskat.example/forgot-password" });
     expect(email.text).toContain("signed out everywhere");
     expect(email.text).toContain("https://moskat.example/forgot-password");
+  });
+
+  it("names the hospital and gives its contact email, as set at /admin/site", () => {
+    const email = passwordChangedEmail({ site, name: "Ada", resetUrl: "https://moskat.example/forgot-password" });
+    expect(email.subject).toBe("Your Riverside Hospital password was changed");
+    expect(email.text).toContain("help@riverside.example");
   });
 });
 
@@ -47,7 +54,7 @@ describe("doctorInviteEmail", () => {
   const invite = "https://moskat.example/set-password#token=abc123";
 
   it("carries the link, the sign-in email and how long it works, and no password", () => {
-    const email = doctorInviteEmail({ name: "Dr. Ada Okafor", email: "ada@hospital.example", url: invite, days: 3 });
+    const email = doctorInviteEmail({ site, name: "Dr. Ada Okafor", email: "ada@hospital.example", url: invite, days: 3 });
     expect(email.subject).toContain("doctor account");
     expect(email.text).toContain(invite);
     expect(email.text).toContain("ada@hospital.example");
@@ -57,7 +64,7 @@ describe("doctorInviteEmail", () => {
   });
 
   it("escapes the name in the HTML", () => {
-    const { html } = doctorInviteEmail({ name: "<b>x</b>", email: "a@b.example", url: invite, days: 3 });
+    const { html } = doctorInviteEmail({ site, name: "<b>x</b>", email: "a@b.example", url: invite, days: 3 });
     expect(html).not.toContain("<b>x</b>");
   });
 });

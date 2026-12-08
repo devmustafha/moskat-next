@@ -13,6 +13,7 @@ import { getDoctorBySlug } from "@/lib/db/queries";
 import { getDb } from "@/lib/db/server";
 import { formatDay, formatPrice, formatTime, formatTimeZoneName, isoDateIn } from "@/lib/format";
 import { siteConfig } from "@/lib/site";
+import { getSiteDetails } from "@/lib/site-details-queries";
 import { BookingForm, type SlotDay } from "./booking-form";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -80,6 +81,7 @@ export default async function BookConsultationPage({ params }: Props) {
               days={days}
               patient={patient}
               holdMinutes={siteConfig.booking.paymentHoldMinutes}
+              hospitalName={(await getSiteDetails()).name}
             />
           </div>
 

@@ -25,11 +25,13 @@ import {
 import { sendDoctorInvite } from "@/lib/auth/invite";
 import { type AdminSession, authFor, getSessionOn, isAdmin } from "@/lib/auth/session";
 import { sendCancellationEmail } from "@/lib/booking/email";
+import { readSiteDetails, updateSiteDetails } from "@/lib/site-details-queries";
 import { createMailer } from "@/lib/email/resend";
 import type { Db } from "@/lib/db/client";
 import { safeErrorSummary } from "@/lib/db/errors";
 import { runWithDb } from "@/lib/db/server";
 import { parseAmountToCents } from "@/lib/money";
+import { siteDetailsFormValues, siteDetailsSchema } from "@/lib/site-details";
 
 /**
  * Admin server actions. Each is its own endpoint, so each checks the admin session itself (on
@@ -243,11 +245,13 @@ export async function removeDoctorAction(_previous: ActionState, formData: FormD
 
     // Best-effort, like cancelling a single booking: the cancellations stand either way.
     let unemailed = 0;
+    const site = await readSiteDetails(db);
     for (const booking of result.cancelled) {
       if (!booking.patientName || !booking.patientEmail) continue;
       try {
         await sendCancellationEmail(
           createMailer(),
+          site,
           { ...booking, patientName: booking.patientName, patientEmail: booking.patientEmail },
           { refundDue: booking.refundDue },
         );
@@ -383,6 +387,7 @@ export async function cancelBookingAsHospitalAction(_previous: ActionState, form
       try {
         await sendCancellationEmail(
           createMailer(),
+          await readSiteDetails(db),
           { ...booking, patientName: booking.patientName, patientEmail: booking.patientEmail },
           { refundDue },
         );

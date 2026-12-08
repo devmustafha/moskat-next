@@ -13,7 +13,7 @@ import { IconBadge } from "@/components/ui/icon-badge";
 import { PageHeader } from "@/components/ui/page-header";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { getDepartmentBySlug, getDoctorsByDepartment } from "@/lib/db/queries";
-import { siteConfig } from "@/lib/site";
+import { getSiteDetails } from "@/lib/site-details-queries";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -28,7 +28,7 @@ export default async function DepartmentPage({ params }: Props) {
   if (!department) notFound();
 
   const team = await getDoctorsByDepartment(department.slug);
-  const { phone } = siteConfig.contact;
+  const { phone } = (await getSiteDetails()).contact;
 
   return (
     <>

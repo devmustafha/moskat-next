@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { ButtonLink } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
-import { siteConfig } from "@/lib/site";
+import { getSiteDetails } from "@/lib/site-details-queries";
 
 export const metadata: Metadata = { title: "Page not found", robots: { index: false } };
 
-export default function NotFound() {
+export default async function NotFound() {
+  const { emergencyPhone } = (await getSiteDetails()).contact;
   return (
     <section aria-labelledby="not-found-title" className="section-y">
       <Container>
@@ -17,8 +18,8 @@ export default function NotFound() {
         </h1>
         <p className="mt-6 max-w-copy text-lead text-ink-muted">
           It may have moved, or the link may be out of date. If you need urgent medical help, call{" "}
-          <a href={siteConfig.contact.emergencyPhone.href} className="link font-medium text-ink">
-            {siteConfig.contact.emergencyPhone.label}
+          <a href={emergencyPhone.href} className="link font-medium text-ink">
+            {emergencyPhone.label}
           </a>
           .
         </p>

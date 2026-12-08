@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { ActionState } from "@/components/admin/action-form";
 import { type DoctorSession, getDoctorSessionOn } from "@/lib/auth/session";
 import { sendNoteAddedEmail } from "@/lib/booking/email";
+import { readSiteDetails } from "@/lib/site-details-queries";
 import { consultationNoteSchema } from "@/lib/consultation/notes";
 import type { Db } from "@/lib/db/client";
 import { safeErrorSummary } from "@/lib/db/errors";
@@ -159,7 +160,7 @@ async function emailNoteAdded(booking: NoteEmailBooking) {
   const { patientName, patientEmail } = booking;
   if (!patientName || !patientEmail) return;
   try {
-    await sendNoteAddedEmail(createMailer(), { ...booking, patientName, patientEmail }, siteUrl(`/account/bookings/${booking.id}`));
+    await sendNoteAddedEmail(createMailer(), await runWithDb(readSiteDetails), { ...booking, patientName, patientEmail }, siteUrl(`/account/bookings/${booking.id}`));
   } catch (cause) {
     console.error(`Summary email failed for booking ${booking.id}: ${safeErrorSummary(cause)}`);
   }

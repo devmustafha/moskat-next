@@ -13,6 +13,7 @@ import { canPatientCancel, findBookingByToken } from "@/lib/booking/manage";
 import { getDb } from "@/lib/db/server";
 import { formatPrice, formatSlot } from "@/lib/format";
 import { siteConfig } from "@/lib/site";
+import { getSiteDetails } from "@/lib/site-details-queries";
 import { cn } from "@/lib/utils";
 import { cancelBookingAction } from "./actions";
 
@@ -36,7 +37,7 @@ export default async function BookingPage({ params, searchParams }: Props) {
   if (!booking) notFound();
 
   const cancellable = canPatientCancel(booking);
-  const { phone } = siteConfig.contact;
+  const { phone } = (await getSiteDetails()).contact;
 
   return (
     <section aria-labelledby="booking-title" className="pt-8 pb-section md:pt-12">

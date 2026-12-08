@@ -1,6 +1,7 @@
 import { Accessibility, ArrowUpRight, Bus, Car, Mail, MapPin, Phone, Siren, Video } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AddressLines } from "@/components/shared/address-lines";
 import { EmergencyNotice } from "@/components/shared/emergency-notice";
 import { OpeningHours } from "@/components/shared/opening-hours";
 import { ButtonAnchor } from "@/components/ui/button";
@@ -10,25 +11,25 @@ import { Grid } from "@/components/ui/grid";
 import { IconBadge } from "@/components/ui/icon-badge";
 import { PageHeader } from "@/components/ui/page-header";
 import { siteConfig } from "@/lib/site";
+import { getSiteDetails } from "@/lib/site-details-queries";
 
-export const metadata: Metadata = {
-  title: "Contact, location and opening hours",
-  description: `How to reach ${siteConfig.name}: phone, email, address, map, directions and opening hours for every service.`,
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { name } = await getSiteDetails();
+  return {
+    title: "Contact, location and opening hours",
+    description: `How to reach ${name}: phone, email, address, map, directions and opening hours for every service.`,
+  };
+}
 
-// Placeholder travel details: replace with the hospital's real parking and transit information.
-const gettingHere = [
-  { icon: Car, title: "By car", text: "Free parking on site, with accessible bays beside every entrance." },
-  { icon: Bus, title: "By bus", text: "Routes 4, 12 and 27 stop outside the main entrance on Riverside Avenue." },
-  {
-    icon: Accessibility,
-    title: "Accessibility",
-    text: "Step-free access, lifts and accessible toilets in every building. Wheelchairs at main reception.",
-  },
-];
-
-export default function ContactPage() {
-  const { contact } = siteConfig;
+export default async function ContactPage() {
+  const site = await getSiteDetails();
+  const { contact } = site;
+  // Travel details, as set at /admin/site.
+  const gettingHere = [
+    { icon: Car, title: "By car", text: site.gettingHere.car },
+    { icon: Bus, title: "By bus", text: site.gettingHere.bus },
+    { icon: Accessibility, title: "Accessibility", text: site.gettingHere.accessibility },
+  ];
   return (
     <>
       <PageHeader
@@ -91,7 +92,7 @@ export default function ContactPage() {
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
           <div className="min-h-80 overflow-hidden rounded-panel border border-line-strong bg-surface-strong lg:min-h-[28rem]">
             <iframe
-              title={`Map showing ${siteConfig.name} at ${contact.address.join(", ")}`}
+              title={`Map showing ${site.name} at ${contact.address.join(", ")}`}
               src={contact.mapEmbedSrc}
               loading="lazy"
               referrerPolicy="no-referrer-when-downgrade"
@@ -106,9 +107,7 @@ export default function ContactPage() {
             <address className="mt-4 flex items-start gap-3 text-body not-italic">
               <MapPin aria-hidden="true" className="mt-1 size-4 shrink-0 text-brand-700" strokeWidth={1.75} />
               <span>
-                {contact.address[0]}
-                <br />
-                {contact.address[1]}
+                <AddressLines lines={contact.address} />
               </span>
             </address>
             <ButtonAnchor

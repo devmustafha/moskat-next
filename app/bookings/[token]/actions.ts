@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import type { CancelState } from "@/components/bookings/cancel-form";
 import { sendCancellationEmail } from "@/lib/booking/email";
+import { readSiteDetails } from "@/lib/site-details-queries";
 import { createMailer } from "@/lib/email/resend";
 import { cancelBookingByToken } from "@/lib/booking/manage";
 import { safeErrorSummary } from "@/lib/db/errors";
@@ -32,6 +33,7 @@ export async function cancelBookingAction(token: string, _previous: CancelState)
     try {
       await sendCancellationEmail(
         createMailer(),
+        await runWithDb(readSiteDetails),
         { ...booking, patientName: booking.patientName, patientEmail: booking.patientEmail },
         { refundDue },
       );

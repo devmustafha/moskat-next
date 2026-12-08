@@ -6,10 +6,11 @@ import { getCatalogueStats, listDoctors } from "@/lib/db/queries";
 import { formatPrice } from "@/lib/format";
 import { images } from "@/lib/images";
 import { siteConfig } from "@/lib/site";
+import { getSiteDetails } from "@/lib/site-details-queries";
 
 export async function Hero() {
-  const [doctors, stats] = await Promise.all([listDoctors(), getCatalogueStats()]);
-  const onlineHours = siteConfig.hours.find((entry) => entry.service === "Online consultations")?.times[0];
+  const [doctors, stats, site] = await Promise.all([listDoctors(), getCatalogueStats(), getSiteDetails()]);
+  const onlineHours = site.hours.find((entry) => entry.key === "online")?.times[0];
   const facts = [
     { value: formatPrice(stats.lowestFeeCents), label: "Video visits from" },
     { value: `${siteConfig.booking.consultationMinutes} min`, label: "Every video visit" },
@@ -20,7 +21,7 @@ export async function Hero() {
     <section aria-labelledby="hero-title" className="pt-8 pb-section md:pt-12">
       <Container className="grid items-center gap-12 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-16">
         <div>
-          <Eyebrow>{siteConfig.tagline}</Eyebrow>
+          <Eyebrow>{site.tagline}</Eyebrow>
           <h1 id="hero-title" className="mt-6 text-h1">
             Expert care that listens, <span className="block text-ink-subtle">in person or online.</span>
           </h1>
