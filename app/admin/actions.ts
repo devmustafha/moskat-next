@@ -423,3 +423,17 @@ export async function markNoShowAction(_previous: ActionState, formData: FormDat
     return bookingsNotice(parsed.data.view, "no-show", result.booking.reference);
   });
 }
+
+// Site details ---------------------------------------------------------------------------------
+
+/** Save the hospital's public details (/admin/site). Every page shows them, so all are refreshed. */
+export async function updateSiteDetailsAction(_previous: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = siteDetailsSchema.safeParse(siteDetailsFormValues(formData));
+  if (!parsed.success) return error(firstIssue(parsed));
+
+  return asAdmin("updateSiteDetails", async (db, admin) => {
+    if (!(await updateSiteDetails(db, admin, parsed.data))) return FAILED;
+    revalidatePath("/", "layout");
+    return success("Saved. Every page and email uses the new details now.");
+  });
+}
