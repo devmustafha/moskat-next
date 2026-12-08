@@ -1,9 +1,11 @@
 import "server-only";
-import { and, asc, desc, eq, exists, gt, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gt, inArray, isNull, like, lte, or, sql } from "drizzle-orm";
+import { type AdminDoctorProfileInput, doctorSlugBase, uniqueSlug } from "@/lib/admin/doctor-profile";
 import type { AdminSession } from "@/lib/auth/session";
 import { cancelBooking } from "@/lib/booking/manage";
 import { canTransition } from "@/lib/booking/status";
 import type { Db } from "@/lib/db/client";
+import { pgErrorCode } from "@/lib/db/errors";
 import {
   consultationBookings as bookings,
   type BookingStatus,
@@ -112,15 +114,131 @@ export async function linkDoctorAccount(db: Db, _admin: AdminSession, doctorId: 
   return linked.length === 1;
 }
 
-/** The doctor account linked to a profile, for block, unblock, remove and restore. */
+/** The doctor account linked to a profile, for block, unblock, remove, restore and invites. */
 export async function findLinkedAccount(db: Db, _admin: AdminSession, doctorId: number) {
   const [row] = await db
-    .select({ userId: users.id, banned: users.banned, banReason: users.banReason })
+    .select({ userId: users.id, name: users.name, email: users.email, banned: users.banned, banReason: users.banReason })
     .from(doctors)
     .innerJoin(users, eq(doctors.userId, users.id))
     .where(eq(doctors.id, doctorId))
     .limit(1);
-  return row ? { userId: row.userId, banned: row.banned ?? false, banReason: row.banReason } : null;
+  return row ? { userId: row.userId, name: row.name, email: row.email, banned: row.banned ?? false, banReason: row.banReason } : null;
+}
+
+// Doctor profiles ----------------------------------------------------------------------------
+
+export type DepartmentOption = { id: number; name: string; isActive: boolean };
+
+/** Departments a doctor can belong to, for the profile form (unlisted ones are marked). */
+export function listDepartmentOptions(db: Db, _admin: AdminSession): Promise<DepartmentOption[]> {
+  return db
+    .select({ id: departments.id, name: departments.name, isActive: departments.isActive })
+    .from(departments)
+    .orderBy(asc(departments.sortOrder), asc(departments.name));
+}
+
+export type AdminDoctorProfile = {
+  id: number;
+  slug: string;
+  isActive: boolean;
+  name: string;
+  specialty: string;
+  departmentId: number;
+  yearsExperience: number;
+  consultationFeeCents: number;
+  currency: string;
+  languages: string[];
+  qualifications: string[];
+  interests: string[];
+  bio: string[];
+};
+
+/** One doctor profile with everything the admin form edits, or null. */
+export async function getAdminDoctorProfile(db: Db, _admin: AdminSession, doctorId: number): Promise<AdminDoctorProfile | null> {
+  const [row] = await db
+    .select({
+      id: doctors.id,
+      slug: doctors.slug,
+      isActive: doctors.isActive,
+      name: doctors.name,
+      specialty: doctors.specialty,
+      departmentId: doctors.departmentId,
+      yearsExperience: doctors.yearsExperience,
+      consultationFeeCents: doctors.consultationFeeCents,
+      currency: doctors.currency,
+      languages: doctors.languages,
+      qualifications: doctors.qualifications,
+      interests: doctors.interests,
+      bio: doctors.bio,
+    })
+    .from(doctors)
+    .where(eq(doctors.id, doctorId))
+    .limit(1);
+  return row ?? null;
+}
+
+function profileColumns(values: AdminDoctorProfileInput) {
+  return {
+    name: values.name,
+    specialty: values.specialty,
+    departmentId: values.departmentId,
+    yearsExperience: values.yearsExperience,
+    consultationFeeCents: values.fee,
+    languages: values.languages,
+    qualifications: values.qualifications,
+    interests: values.interests,
+    bio: values.bio,
+  };
+}
+
+async function departmentExists(db: Db, departmentId: number) {
+  const [row] = await db.select({ id: departments.id }).from(departments).where(eq(departments.id, departmentId)).limit(1);
+  return Boolean(row);
+}
+
+export type SaveDoctorProfileResult = { ok: true; id: number; slug: string } | { ok: false; reason: "no_department" | "not_found" };
+
+/**
+ * Add a doctor profile. Its web address comes from the name (lib/admin/doctor-profile.ts) and
+ * never changes afterwards. It's listed straight away, last in the directory; patients can book
+ * once the doctor has an account and weekly hours. If another profile takes the same address at
+ * the same moment, the unique constraint refuses one and it tries the next number.
+ */
+export async function createDoctorProfile(db: Db, _admin: AdminSession, values: AdminDoctorProfileInput): Promise<SaveDoctorProfileResult> {
+  if (!(await departmentExists(db, values.departmentId))) return { ok: false, reason: "no_department" };
+  const base = doctorSlugBase(values.name);
+  for (let attempt = 0; ; attempt++) {
+    const taken = await db
+      .select({ slug: doctors.slug })
+      .from(doctors)
+      .where(or(eq(doctors.slug, base), like(doctors.slug, `${base}-%`)));
+    const slug = uniqueSlug(base, new Set(taken.map((row) => row.slug)));
+    try {
+      const [row] = await db
+        .insert(doctors)
+        .values({ ...profileColumns(values), slug, sortOrder: sql`(select coalesce(max(${doctors.sortOrder}), 0) + 1 from ${doctors})` })
+        .returning({ id: doctors.id, slug: doctors.slug });
+      return { ok: true, id: row.id, slug: row.slug };
+    } catch (error) {
+      if (pgErrorCode(error) !== "23505" || attempt >= 3) throw error;
+    }
+  }
+}
+
+/** Change a profile's details. The web address stays the same, so links and bookings keep working. */
+export async function updateDoctorProfileAsAdmin(
+  db: Db,
+  _admin: AdminSession,
+  doctorId: number,
+  values: AdminDoctorProfileInput,
+): Promise<SaveDoctorProfileResult> {
+  if (!(await departmentExists(db, values.departmentId))) return { ok: false, reason: "no_department" };
+  const [row] = await db
+    .update(doctors)
+    .set(profileColumns(values))
+    .where(eq(doctors.id, doctorId))
+    .returning({ id: doctors.id, slug: doctors.slug });
+  return row ? { ok: true, id: row.id, slug: row.slug } : { ok: false, reason: "not_found" };
 }
 
 export type RemoveDoctorResult =

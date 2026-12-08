@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useActionState, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, startTransition, useActionState, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -36,8 +36,16 @@ export function ActionForm({ action, children, submitLabel, pendingLabel, confir
     </Button>
   );
 
+  // Submitted by hand rather than through <form action>, so React doesn't reset the fields
+  // afterwards: a validation error must leave what the person typed in place.
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    startTransition(() => formAction(formData));
+  };
+
   return (
-    <form method="post" action={formAction} className={cn("grid gap-3", className)}>
+    <form method="post" onSubmit={onSubmit} className={cn("grid gap-3", className)}>
       {children}
       {confirm && !confirming ? (
         <Button variant={variant} size="sm" withIcon={false} disabled={!hydrated} onClick={() => setConfirming(true)} className="justify-self-start">

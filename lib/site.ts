@@ -77,6 +77,8 @@ export const siteConfig = {
      * so nobody can flood someone's inbox from many addresses.
      */
     passwordResetEmailsPerHour: 3,
+    /** A doctor's invite link (set your password) works once, for this long. */
+    inviteDays: 3,
   },
 
   email: {
