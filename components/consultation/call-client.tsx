@@ -221,7 +221,7 @@ function Lobby({ call, now, peerName, timeZone, startsAt, endsAt, opensAt, role 
   );
 }
 
-function CallStage({ call, chat, now, peerName, timeZone, endsAt, hardStopAt, role }: ViewProps & { chat: ConsultationChat }) {
+function CallStage({ bookingId, call, chat, now, peerName, timeZone, endsAt, hardStopAt, role }: ViewProps & { chat: ConsultationChat }) {
   const [coarsePointer] = useState(() => window.matchMedia("(pointer: coarse)").matches);
   const stage = useRef<HTMLDivElement>(null);
   const chatButton = useRef<HTMLButtonElement>(null);
@@ -309,7 +309,7 @@ function CallStage({ call, chat, now, peerName, timeZone, endsAt, hardStopAt, ro
           )}
         </div>
 
-        {chat.open && <ChatPanel chat={chat} role={role} peerName={peerName} timeZone={timeZone} onClose={closeChat} />}
+        {chat.open && <ChatPanel bookingId={bookingId} chat={chat} role={role} peerName={peerName} timeZone={timeZone} onClose={closeChat} />}
         <p aria-live="polite" className="sr-only">
           {chat.latestFromPeer && `Message from ${peerName}: ${chat.latestFromPeer.body}`}
         </p>

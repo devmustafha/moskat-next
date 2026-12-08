@@ -4,9 +4,16 @@ import type { PatientSession } from "@/lib/auth/session";
 import { cancelAsPatient, type CancelResult, type ManagedBooking, selectManagedBookings } from "@/lib/booking/manage";
 import type { ChatMessage } from "@/lib/consultation/chat";
 import { messageFields, toJson } from "@/lib/consultation/chat-queries";
+import { fileInfoFields, toFileInfo } from "@/lib/consultation/file-queries";
+import type { FileInfo } from "@/lib/consultation/files";
 import { bookingIdsWithNotes, type ConsultationNote, noteFields } from "@/lib/consultation/note-queries";
 import type { Db } from "@/lib/db/client";
-import { consultationBookings as bookings, consultationMessages as messages, consultationNotes as notes } from "@/lib/db/schema";
+import {
+  consultationBookings as bookings,
+  consultationFiles as files,
+  consultationMessages as messages,
+  consultationNotes as notes,
+} from "@/lib/db/schema";
 
 /**
  * A signed-in patient's own bookings. Every query filters on `patient_user_id = patient.id`,
@@ -78,6 +85,18 @@ export async function listPatientMessages(db: Db, patient: PatientSession, booki
     .where(and(eq(messages.bookingId, bookingId), ownedBy(patient)))
     .orderBy(asc(messages.createdAt), asc(messages.clientId));
   return rows.map(toJson);
+}
+
+/** The results and images shared with one of the patient's own bookings, oldest first, without contents. */
+export async function listPatientFiles(db: Db, patient: PatientSession, bookingId: string): Promise<FileInfo[]> {
+  if (!UUID.test(bookingId)) return [];
+  const rows = await db
+    .select(fileInfoFields)
+    .from(files)
+    .innerJoin(bookings, eq(bookings.id, files.bookingId))
+    .where(and(eq(files.bookingId, bookingId), ownedBy(patient)))
+    .orderBy(asc(files.createdAt), asc(files.id));
+  return rows.map(toFileInfo);
 }
 
 /** Cancel one of the patient's bookings. Ownership is checked again in the UPDATE itself. */

@@ -3,6 +3,7 @@ import {
   boolean,
   char,
   check,
+  customType,
   date,
   index,
   integer,
@@ -20,6 +21,7 @@ import type { ImageAsset } from "@/lib/images";
 import type { Service } from "@/lib/db/types";
 import { siteConfig } from "@/lib/site";
 import { CHAT_MAX_LENGTH } from "@/lib/consultation/chat";
+import { FILE_MAX_BYTES, FILE_TYPES, THUMB_MAX_BYTES } from "@/lib/consultation/files";
 import { NOTE_MAX_LENGTH } from "@/lib/consultation/notes";
 import { users } from "@/lib/db/auth-schema";
 
@@ -356,6 +358,47 @@ export const consultationMessages = pgTable(
   ],
 );
 
+/** Raw bytes (Postgres `bytea`), as a Node Buffer. */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+
+/**
+ * Results and images shared with a consultation by its doctor or patient: images and PDFs of at
+ * most 4 MB, stored here so every download goes through the site's own access check. Clinical,
+ * like the summary and chat: only the booking's doctor and its patient may see them (never admins
+ * or other doctors); names and contents are never logged or emailed. The uploader may delete their
+ * own file while uploads are open (lib/consultation/files.ts fileWindow); the retention purge of
+ * contact details doesn't touch them. List queries never select `data`.
+ */
+export const consultationFiles = pgTable(
+  "consultation_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => consultationBookings.id, { onDelete: "restrict" }),
+    uploadedBy: consultationSender("uploaded_by").notNull(),
+    /** Chosen by the uploader's browser, so a retried upload is saved once. */
+    clientId: uuid("client_id").notNull(),
+    /** Cleaned (lib/consultation/files.ts cleanFileName), with the extension of the real type. */
+    fileName: text("file_name").notNull(),
+    /** The type sniffed from the bytes, never the browser's claim. */
+    contentType: text("content_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    data: bytea("data").notNull(),
+    /** A small JPEG preview of an image, made by the uploader's browser; null for PDFs (and if none was sent). */
+    thumbnail: bytea("thumbnail"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("consultation_files_client_idx").on(table.bookingId, table.clientId),
+    index("consultation_files_booking_created_idx").on(table.bookingId, table.createdAt),
+    check("consultation_files_name_check", sql`char_length(${table.fileName}) between 1 and 120`),
+    check("consultation_files_type_check", sql.raw(`content_type in (${FILE_TYPES.map((type) => `'${type}'`).join(", ")})`)),
+    check("consultation_files_size_check", sql`${table.sizeBytes} between 1 and ${sql.raw(String(FILE_MAX_BYTES))} and ${table.sizeBytes} = octet_length(${table.data})`),
+    check("consultation_files_thumbnail_check", sql`${table.thumbnail} is null or octet_length(${table.thumbnail}) between 1 and ${sql.raw(String(THUMB_MAX_BYTES))}`),
+  ],
+);
+
 export type DepartmentRow = typeof departments.$inferSelect;
 export type DoctorRow = typeof doctors.$inferSelect;
 export type AvailabilityRow = typeof doctorAvailability.$inferSelect;
@@ -367,3 +410,4 @@ export type PaymentStatus = (typeof paymentStatus.enumValues)[number];
 export type ConsultationCallRow = typeof consultationCalls.$inferSelect;
 export type ConsultationNoteRow = typeof consultationNotes.$inferSelect;
 export type ConsultationMessageRow = typeof consultationMessages.$inferSelect;
+export type ConsultationFileRow = typeof consultationFiles.$inferSelect;

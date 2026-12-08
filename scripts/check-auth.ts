@@ -60,14 +60,16 @@ class Visitor {
   async request(path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}) {
     const headers: Record<string, string> = { origin, ...init.headers };
     if (this.cookies.size) headers.cookie = [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; ");
-    if (init.body !== undefined) headers["content-type"] = "application/json";
+    // A FormData body (file uploads) sets its own multipart content type.
+    const isForm = init.body instanceof FormData;
+    if (init.body !== undefined && !isForm) headers["content-type"] = "application/json";
     // Retry dropped connections (slow links); never retry a response.
     for (let attempt = 1; ; attempt++) {
       try {
         const response = await fetch(`${base}${path}`, {
           method: init.method ?? "GET",
           headers,
-          body: init.body === undefined ? undefined : JSON.stringify(init.body),
+          body: init.body === undefined ? undefined : isForm ? (init.body as FormData) : JSON.stringify(init.body),
           redirect: "manual",
           signal: AbortSignal.timeout(90_000),
         });
@@ -386,6 +388,100 @@ try {
       check("chat: a cancelled booking → 409 not_active", m.status === 409 && m.body.error === "not_active", `${m.status} ${String(m.body.error)}`);
     }
 
+    // Results and images: the call's participants only, real types by their bytes, 4 MB, uploader-only deletes.
+    const fileMarker = `Resultcheck${run}`;
+    {
+      const filesPath = (bookingId: string, fileId = "") => `/api/consultations/${bookingId}/files${fileId ? `/${fileId}` : ""}`;
+      const form = (bytes: Uint8Array, name: string, clientId = randomUUID(), thumbnail?: Uint8Array) => {
+        const data = new FormData();
+        data.append("clientId", clientId);
+        data.append("file", new Blob([Uint8Array.from(bytes)]), name);
+        if (thumbnail) data.append("thumbnail", new Blob([Uint8Array.from(thumbnail)]), "preview.jpg");
+        return data;
+      };
+      const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...randomBytes(64)]);
+      const upload = async (visitor: Visitor, bookingId: string, data: FormData, headers?: Record<string, string>) => {
+        const response = await visitor.request(filesPath(bookingId), { method: "POST", body: data, headers });
+        return { status: response.status, body: (await response.json().catch(() => ({}))) as { file?: { id: string; name: string; uploadedBy: string }; error?: string } };
+      };
+
+      let u = await upload(visitors.A, live.id, form(png, "C:\\photos\\scan.PNG"));
+      check("files: the patient uploads a PNG (name cleaned, uploader from the session)", u.status === 200 && u.body.file?.name === "scan.png" && u.body.file.uploadedBy === "patient", `${u.status} ${JSON.stringify(u.body)}`);
+      const imageId = u.body.file?.id ?? "";
+      const listed = await visitors.X.request(filesPath(live.id));
+      const listBody = (await listed.json().catch(() => ({}))) as { files?: { id: string }[] };
+      check("files: the doctor lists it, never cached", listed.status === 200 && listBody.files?.some((f) => f.id === imageId) === true && listed.headers.get("cache-control")?.includes("no-store") === true, `${listed.status}`);
+      const download = await visitors.X.request(filesPath(live.id, imageId));
+      const bytes = new Uint8Array(await download.arrayBuffer());
+      const h = download.headers;
+      check(
+        "files: the doctor downloads the same bytes, as image/png, inline, nosniff, sandboxed, never cached",
+        download.status === 200 && bytes.length === png.length && bytes.every((b, i) => b === png[i]) && h.get("content-type") === "image/png" &&
+          h.get("x-content-type-options") === "nosniff" && h.get("content-security-policy")?.includes("sandbox") === true &&
+          h.get("cache-control")?.includes("no-store") === true && h.get("content-disposition")?.startsWith("inline") === true,
+        `${download.status} ${h.get("content-type")} ${h.get("content-disposition")}`,
+      );
+
+      // Previews: an image without one falls back to itself; one sent with it is what ?size=preview serves.
+      const fallback = await visitors.X.request(`${filesPath(live.id, imageId)}?size=preview`);
+      const fallbackBytes = new Uint8Array(await fallback.arrayBuffer());
+      check("files: ?size=preview without a preview serves the image itself", fallback.status === 200 && fallback.headers.get("content-type") === "image/png" && fallbackBytes.length === png.length, `${fallback.status} ${fallback.headers.get("content-type")}`);
+      const thumb = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...randomBytes(32)]);
+      u = await upload(visitors.A, live.id, form(png, "with-preview.png", randomUUID(), thumb));
+      const withPreview = await visitors.X.request(`${filesPath(live.id, u.body.file?.id ?? "")}?size=preview`);
+      const previewBytes = new Uint8Array(await withPreview.arrayBuffer());
+      check(
+        "files: ?size=preview serves the uploaded preview, as JPEG",
+        u.status === 200 && withPreview.status === 200 && withPreview.headers.get("content-type") === "image/jpeg" && previewBytes.length === thumb.length,
+        `${u.status}/${withPreview.status} ${withPreview.headers.get("content-type")}`,
+      );
+      u = await upload(visitors.A, live.id, form(png, "bad-preview.png", randomUUID(), png));
+      check("files: a preview that isn't a JPEG → 400", u.status === 400, `${u.status}`);
+
+      const pdf = new TextEncoder().encode(`%PDF-1.4\n% ${fileMarker}\n`);
+      u = await upload(visitors.X, live.id, form(pdf, `${fileMarker}.pdf`));
+      check("files: the doctor uploads a PDF", u.status === 200 && u.body.file?.uploadedBy === "doctor", `${u.status}`);
+      const pdfWithPreview = await upload(visitors.X, live.id, form(pdf, "x.pdf", randomUUID(), thumb));
+      check("files: a preview sent with a PDF → 400", pdfWithPreview.status === 400, `${pdfWithPreview.status}`);
+      const pdfDownload = await visitors.A.request(filesPath(live.id, u.body.file?.id ?? ""));
+      await pdfDownload.body?.cancel();
+      check("files: a PDF always downloads (attachment)", pdfDownload.status === 200 && pdfDownload.headers.get("content-disposition")?.startsWith("attachment") === true, pdfDownload.headers.get("content-disposition") ?? "");
+
+      for (const [name, visitor] of [["another patient", visitors.B], ["another doctor", visitors.Y], ["an admin", visitors.Admin]] as const) {
+        const list = await visitor.request(filesPath(live.id));
+        await list.body?.cancel();
+        const file = await visitor.request(filesPath(live.id, imageId));
+        await file.body?.cancel();
+        const sent = await upload(visitor, live.id, form(png, "x.png"));
+        check(`files: ${name} → 404 to list, download and upload`, list.status === 404 && file.status === 404 && sent.status === 404, `${list.status}/${file.status}/${sent.status}`);
+      }
+      const anonymous = await new Visitor().request(filesPath(live.id, imageId));
+      await anonymous.body?.cancel();
+      check("files: signed out → 401", anonymous.status === 401, `${anonymous.status}`);
+      u = await upload(visitors.A, live.id, form(png, "x.png"), { origin: "https://evil.example" });
+      check("files: an upload from another origin → 403", u.status === 403, `${u.status}`);
+      u = await upload(visitors.A, live.id, form(new TextEncoder().encode("<svg onload=alert(1)></svg>"), "innocent.png"));
+      check("files: a non-image named .png → 400", u.status === 400, `${u.status}`);
+      u = await upload(visitors.A, live.id, form(new Uint8Array(4_100_000).fill(0x25), "big.pdf"));
+      check("files: over 4 MB → 413", u.status === 413, `${u.status}`);
+      u = await upload(visitors.A, AX.id, form(png, "ahead.png"));
+      check("files: a paid booking days ahead → 200 (the doctor can look before the call)", u.status === 200, `${u.status}`);
+      const unpaid = await insertBooking(slugX, "A", "confirmed", 11);
+      u = await upload(visitors.A, unpaid.id, form(png, "x.png"));
+      check("files: an unpaid booking → 403 closed", u.status === 403 && u.body.error === "closed", `${u.status} ${String(u.body.error)}`);
+      u = await upload(visitors.A, AY.id, form(png, "x.png"));
+      check("files: a cancelled booking → 403 closed", u.status === 403 && u.body.error === "closed", `${u.status} ${String(u.body.error)}`);
+
+      let removed = await visitors.X.request(filesPath(live.id, imageId), { method: "DELETE" });
+      check("files: the doctor can't delete the patient's file → 403", removed.status === 403, `${removed.status}`);
+      removed = await visitors.A.request(filesPath(live.id, imageId), { method: "DELETE", headers: { origin: "https://evil.example" } });
+      check("files: a delete from another origin → 403", removed.status === 403, `${removed.status}`);
+      removed = await visitors.A.request(filesPath(live.id, imageId), { method: "DELETE" });
+      const gone = await visitors.A.request(filesPath(live.id, imageId));
+      await gone.body?.cancel();
+      check("files: the patient deletes their own file → 204, then 404", removed.status === 204 && gone.status === 404, `${removed.status}/${gone.status}`);
+    }
+
     const patient = await tokenFor(visitors.A, live.id);
     if (patient.status === 503) {
       console.log("NOTE  token: issuing skipped (503): set AGORA_APP_ID and AGORA_APP_CERTIFICATE on the site to check it");
@@ -477,6 +573,14 @@ try {
       ] as const) {
         const pageText = await text(visitor, path);
         check(label, pageText.status === 200 && pageText.body.includes(chatMarker) === shows, `${pageText.status}`);
+      }
+      for (const [label, visitor, path, shows] of [
+        ["A: booking page lists the shared PDF", visitors.A, `/account/bookings/${live.id}`, true],
+        ["X: consultation page lists the shared PDF", visitors.X, `/doctor/consultations/${live.id}`, true],
+        ["Admin: /admin/bookings shows no files", visitors.Admin, "/admin/bookings", false],
+      ] as const) {
+        const pageText = await text(visitor, path);
+        check(label, pageText.status === 200 && pageText.body.includes(fileMarker) === shows, `${pageText.status}`);
       }
       const [afterEnd] = await sql<{ status: string; ended_by: string; patient_left: boolean }>(
         "select b.status, c.ended_by, c.patient_left_at is not null as patient_left from consultation_bookings b join consultation_calls c on c.booking_id = b.id where b.id = $1",
@@ -684,6 +788,7 @@ try {
   try {
     const mine = "select id from consultation_bookings where reference like $1";
     const prefix = [`CHK-${run.slice(-5).toUpperCase()}%`];
+    await sql(`delete from consultation_files where booking_id in (${mine})`, prefix);
     await sql(`delete from consultation_messages where booking_id in (${mine})`, prefix);
     await sql(`delete from consultation_notes where booking_id in (${mine})`, prefix);
     await sql(`delete from consultation_calls where booking_id in (${mine})`, prefix);

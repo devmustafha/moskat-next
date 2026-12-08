@@ -4,11 +4,13 @@ import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/admin/action-form";
 import { BookingStatusBadge } from "@/components/bookings/booking-status";
 import { ChatTranscript } from "@/components/consultation/chat-transcript";
+import { ConsultationFiles } from "@/components/consultation/consultation-files";
 import { NoteView } from "@/components/consultation/note-view";
 import { Card } from "@/components/ui/card";
 import { Container } from "@/components/ui/container";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireDoctor } from "@/lib/auth/session";
+import { fileWindow } from "@/lib/consultation/files";
 import { NOTE_MAX_LENGTH, noteEditDeadline, noteWindow } from "@/lib/consultation/notes";
 import { getDb } from "@/lib/db/server";
 import { getDoctorConsultation } from "@/lib/doctor/queries";
@@ -38,6 +40,7 @@ export default async function DoctorConsultationPage({ params }: Props) {
   const { note, timeZone } = consultation;
   const now = new Date();
   const state = noteWindow(consultation, now);
+  const filesOpen = fileWindow(consultation, now) === "open";
   const deadline = noteEditDeadline(consultation);
   const { noteEditDays } = siteConfig.consultation;
 
@@ -107,7 +110,7 @@ export default async function DoctorConsultationPage({ params }: Props) {
             </>
           )}
         </Card>
-        <Card tone="muted" className="lg:row-span-2">
+        <Card tone="muted" className="lg:row-span-3">
           <dl className="grid gap-4 text-small">
             <div>
               <dt className="text-ink-muted">Patient</dt>
@@ -131,6 +134,21 @@ export default async function DoctorConsultationPage({ params }: Props) {
             </div>
           </dl>
         </Card>
+        {(filesOpen || consultation.files.length > 0) && (
+          <Card>
+            <h2 className="text-h4">Results and images</h2>
+            <div className="mt-4">
+              <ConsultationFiles
+                bookingId={consultation.id}
+                viewer="doctor"
+                peerName={consultation.patientName ?? "your patient"}
+                timeZone={timeZone}
+                files={consultation.files}
+                canUpload={filesOpen}
+              />
+            </div>
+          </Card>
+        )}
         {consultation.messages.length > 0 && (
           <Card>
             <h2 className="text-h4">Messages from the call</h2>

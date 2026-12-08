@@ -107,6 +107,11 @@ export function ConsultationList({ bookings, timeZone, linkPatients = true, toda
                   <BookingStatusBadge status={booking.status} className="w-fit" />
                   {now && <CallLink booking={booking} now={now} today={day.key === todayKey} />}
                   <NoteLink booking={booking} now={at} />
+                  {booking.fileCount > 0 && (
+                    <Link href={`/doctor/consultations/${booking.id}`} className="link text-caption">
+                      Files ({booking.fileCount})
+                    </Link>
+                  )}
                 </span>
                 {booking.note && <NoteView note={booking.note} timeZone={timeZone} className="mt-2 rounded-field bg-surface p-4 sm:col-span-3" />}
               </li>

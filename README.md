@@ -306,7 +306,7 @@ are never cached:
 | --- | --- |
 | `POST …/attendance` `{"event":"joined"\|"left"}` | "joined" once Agora let the participant in, "left" on Leave, closing the tab or a dropped call (`fetch` with `keepalive`; a beacon would send `Origin: null` under our no-referrer policy). When the second person joins while the first is there, the call has started (`started_at`) and the booking becomes `in_progress`. |
 | `POST …/end` | The doctor's **End for both**, allowed once the patient has been in the call (409 `not_started` before, so an early click can't lock the patient out; 403 for the patient). Closes the call with its duration and completes the booking, in one transaction. Repeating it returns the same result. |
-| `GET`/`POST …/messages` | The in-call chat (see below), on its own allowance of 60 requests a minute per user. `GET ?after=<ISO>` returns the messages (since shortly before `after`) and `canSend`; `POST {clientId, body}` sends one while the call is open, with the same rule as joining it (409 `ended`/`closed`/`not_active` otherwise). |
+| `GET`/`POST …/messages` | The in-call chat (see below), on its own allowance of 60 requests a minute per user. `GET ?after=<ISO>` returns the messages (since shortly before `after`) and `canSend`; `POST {clientId, body}` sends one while the call is open, with the same rule as joining it (409 `ended`/`not_active`, or 403 `closed` after the hard stop, otherwise). |
 | `GET …/status` | `{ status, started, ended, endedBy }`, polled every 20 s and at once when the other person leaves, so the patient's screen closes when the doctor ends it. No token is issued after the end. |
 
 Getting a token doesn't count as joining any more: `doctor_joined_at`/`patient_joined_at` are
@@ -339,6 +339,36 @@ reconnect.
 - **Reading afterwards:** only the booking's doctor (on `/doctor/consultations/<id>`, next to the
   summary form) and its patient (on `/account/bookings/<id>`) can read them. They're never logged,
   stored in the browser or shown to admins.
+
+### Results and images
+
+The patient and the doctor can share files with a consultation: test results, scans and photos
+(`consultation_files`). The rules are in `lib/consultation/files.ts` and are unit-tested:
+
+- **When:** from booking until 7 days after the consultation (`fileWindow`, the same window as the
+  summary), on the patient's booking page, the doctor's consultation page, and from the paperclip
+  in the call's chat (files show in the chat as they're shared). Both people can view them at any
+  time.
+- **What:** JPEG, PNG and WebP images and PDFs, up to 4 MB each (under Vercel's 4.5 MB request
+  limit), and 20 per consultation.
+  - The type is sniffed from the file's first bytes, never taken from the browser.
+  - Photos are redrawn in the browser before upload (longest side 2,400 px, JPEG), which also
+    drops camera metadata such as GPS location.
+  - The browser also uploads a small preview of each photo (480 px, at most 150 KB, in
+    `thumbnail`). Lists and the chat show previews (`…/files/<fileId>?size=preview`), so a page
+    of photos, or a call, doesn't download every full image.
+  - iPhones turn HEIC photos into JPEG for the picker.
+- **Storage:** in Postgres (`bytea`), so no other service holds them and every download goes
+  through the same access check as the call. This grows the Neon database, and preview branches
+  made from `main` copy it.
+- **API:** `GET`/`POST /api/consultations/<id>/files` and `GET`/`DELETE …/files/<fileId>`, for
+  the booking's patient and doctor only (anyone else 404), on their own allowance of 120 requests
+  a minute per user.
+  - Downloads are sent with the stored type, `nosniff`, `no-store` and a sandboxing CSP.
+  - Images open inline; PDFs always download.
+  - The uploader can delete their own file while the window is open.
+- **Privacy:** files are clinical, like the summary and chat. Names and contents are never logged,
+  and admins never see them.
 
 ### Consultation summaries
 

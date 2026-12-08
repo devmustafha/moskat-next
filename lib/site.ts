@@ -55,6 +55,8 @@ export const siteConfig = {
     chatRequestsPerMinute: 60,
     /** How often the call screen fetches new chat messages. */
     chatPollSeconds: 3,
+    /** File uploads, downloads (each thumbnail counts) and deletes per minute per signed-in user. */
+    fileRequestsPerMinute: 120,
     /** The doctor can write and edit a consultation's summary until this long after its scheduled end. */
     noteEditDays: 7,
   },

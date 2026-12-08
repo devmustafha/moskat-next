@@ -51,3 +51,8 @@ export function isConsultationCallRateLimited(db: Db, userId: string, now = Date
 export function isConsultationChatRateLimited(db: Db, userId: string, now = Date.now()) {
   return isRateLimited(db, `consult-chat:${userId}`, siteConfig.consultation.chatRequestsPerMinute, now);
 }
+
+/** Uploads, downloads (including thumbnails) and deletes of consultation files, per signed-in user. */
+export function isConsultationFileRateLimited(db: Db, userId: string, now = Date.now()) {
+  return isRateLimited(db, `consult-files:${userId}`, siteConfig.consultation.fileRequestsPerMinute, now);
+}
