@@ -65,6 +65,7 @@ export type CallEnded = { status: string; endedAt: string; durationSeconds: numb
  * `error` in the non-200 responses of the attendance, status and end endpoints.
  * no_call: nobody has had a token for this booking yet. doctor_only: a patient asked to end it.
  * not_started: the patient hasn't been in the call yet. not_active: cancelled, unpaid or finished.
+ * too_large: a file over the upload limit. not_yours: deleting a file the other person added.
  */
 export type CallErrorCode =
   | "forbidden_origin"
@@ -78,6 +79,8 @@ export type CallErrorCode =
   | "not_active"
   | "ended"
   | "closed"
+  | "too_large"
+  | "not_yours"
   | "unavailable";
 
 export const CALL_ERROR_CODES: readonly CallErrorCode[] = [
@@ -92,6 +95,8 @@ export const CALL_ERROR_CODES: readonly CallErrorCode[] = [
   "not_active",
   "ended",
   "closed",
+  "too_large",
+  "not_yours",
   "unavailable",
 ];
 
