@@ -60,7 +60,8 @@ components/
   consultation/          The video call screen (Agora Web SDK, client-only)
   home/ doctors/ departments/ articles/     Page sections and cards
 lib/
-  site.ts                Name, contact details, hours, navigation, booking and auth rules
+  site.ts                Navigation, booking, call and auth rules (settings that live in code)
+  site-details*.ts       The hospital's name, contact details, address and hours (edited at /admin/site)
   db/                    Drizzle schema, queries, pooled server client, seed data, daily job
   auth/                  Better Auth config, session guards, password hashing, policy
   booking/               Slots, create/cancel, tokens, statuses, emails, rate limit
@@ -391,6 +392,18 @@ up to 4,000 characters each). The rules are in `lib/consultation/notes.ts` and a
 
 ### Day-to-day
 
+- **Site details** on `/admin/site`:
+  - **What admins edit:** the hospital's name, tagline and description, the main phone number,
+    24-hour emergency line, public emergency number and email, the address, opening hours (up to
+    5 rows for each of the three services), and the contact page's "Getting here" text.
+  - **Where it shows:** the emergency bar, header, footer, home page, contact page, page titles
+    and emails. Changes show on the next page load.
+  - **Storage:** the single `site_settings` row (migration 0022). Migration 0023 seeds it with
+    the placeholder details the site launched with, so **replace them before launch**.
+  - **Links:** the map, directions, `tel:` and `mailto:` links are made from what's saved. Admins
+    never type a URL.
+  - **Rules:** in `lib/site-details.ts`, unit-tested. Booking rules, navigation and the email
+    sender stay in `siteConfig`.
 - **Remove a doctor** on `/admin/doctors`. It sets `doctors.is_active = false` and deletes
   nothing, so bookings and payments keep their history:
   - The doctor leaves the directory, and their profile and booking pages 404. Nobody can book

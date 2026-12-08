@@ -27,9 +27,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Tailwind CSS v4 is configured in CSS (`@theme` in `app/globals.css`, via `@tailwindcss/postcss`). Don't create `tailwind.config.js`.
 - Style with the design tokens (`text-ink`, `text-h2`, `rounded-card`, `container-site`, …) and the primitives in `components/ui/`, not raw Tailwind colours, sizes or radii. `/styleguide` (dev only) shows them all.
 - When adding a token to `@theme`, also register it in the `extendTailwindMerge` config in `lib/utils.ts`; otherwise `cn()` silently drops classes it thinks conflict (e.g. `text-small` vs `text-white`).
-- Site branding (name, tagline, description) comes from `siteConfig` in `lib/site.ts`; don't hard-code it in components.
+- The hospital's name, tagline, description, contact details, address, opening hours and travel text are edited by admins at `/admin/site` (the single `site_settings` row). Read them with `getSiteDetails()` in pages and components (`readSiteDetails(db)` in actions and emails), from `lib/site-details-queries.ts`; never hard-code them or put them back in `siteConfig`. `siteConfig` (`lib/site.ts`) holds the rules that live in code (booking, calls, auth, navigation, the email sender).
 - `lucide-react` is pinned to 0.577.0. Upgrade to v1 only deliberately: there every icon is a client component, which ships icon JS to the browser.
-- Photos are Unsplash CDN URLs rendered with `components/ui/photo.tsx` (srcset via CDN params), not `next/image`. Sample content lives in `lib/data/` and `lib/db/seed-data.ts`, contact details/hours in `siteConfig`; all are placeholders.
+- Photos are Unsplash CDN URLs rendered with `components/ui/photo.tsx` (srcset via CDN params), not `next/image`. Sample content lives in `lib/data/` and `lib/db/seed-data.ts`, and the contact details and hours seeded into `site_settings` (migration 0023); all are placeholders.
 
 ## Database and booking
 
@@ -39,7 +39,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Free slots are calculated from weekly hours, not stored. Weekly hours are wall-clock times in the doctor's `time_zone`; booked instants are `timestamptz`.
 - Money is integer cents plus a currency code, never floats. Bookings copy the fee at booking time.
 - Bookings start `confirmed`. Add `pending` only when payment or staff review exists. Change status only through `canTransition`.
-- The website's DB role (`moskat_app`) can't run DDL and can only delete from `sessions`, `verifications`, `rate_limits`, `doctor_availability` (a doctor replacing their hours deletes rules that never took effect; past rules get `effective_until`) and `consultation_files` (the uploader's own file, while uploads are open; enforced in `lib/consultation/file-queries.ts`). New tables need explicit grants in their migration.
+- The website's DB role (`moskat_app`) can't run DDL and can only delete from `sessions`, `verifications`, `rate_limits`, `doctor_availability` (a doctor replacing their hours deletes rules that never took effect; past rules get `effective_until`) and `consultation_files` (the uploader's own file, while uploads are open; enforced in `lib/consultation/file-queries.ts`). It can read and update, never insert or delete, `site_settings`. New tables need explicit grants in their migration.
 - Auth tables (`lib/db/auth-schema.ts`) use Better Auth's field names as TypeScript keys; don't rename them. Re-check them against `npx auth@latest generate` when upgrading Better Auth or adding a plugin.
 - `PASSWORD_PEPPER` must never change for an environment that has accounts. The scrypt parameters in `lib/auth/password.ts` may be raised (never lowered); old hashes keep verifying.
 - Every protected page and server action calls a `require*` guard from `lib/auth/session.ts` itself, and data functions take the guard's result, never a user id from params or form data. A check in a layout alone protects nothing (layouts don't re-run on client navigation; actions are separate endpoints).
