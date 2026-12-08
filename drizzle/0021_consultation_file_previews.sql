@@ -1,0 +1,2 @@
+ALTER TABLE "consultation_files" ADD COLUMN "thumbnail" "bytea";--> statement-breakpoint
+ALTER TABLE "consultation_files" ADD CONSTRAINT "consultation_files_thumbnail_check" CHECK ("consultation_files"."thumbnail" is null or octet_length("consultation_files"."thumbnail") between 1 and 150000);
