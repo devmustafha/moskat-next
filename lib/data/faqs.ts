@@ -44,7 +44,7 @@ export const faqGroups: FaqGroup[] = [
       {
         question: "How much does a consultation cost?",
         answer:
-          "Every doctor’s video consultation fee is shown on their profile before you book. In-person consultations, tests and health checks are listed on our pricing page.",
+          "Every doctor’s video consultation fee is shown on their profile and on our pricing page, before you book.",
       },
       {
         question: "Can I cancel or change my appointment?",
