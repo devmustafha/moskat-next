@@ -4,7 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ConsultationRole } from "@/lib/consultation/access";
 import type { CallErrorCode } from "@/lib/consultation/call-ui";
 import { type ChatMessage, mergeMessages } from "@/lib/consultation/chat";
+import type { FileInfo } from "@/lib/consultation/files";
 import { siteConfig } from "@/lib/site";
+import { useFileUploads } from "./use-file-uploads";
 
 /**
  * The in-call chat: polls /api/consultations/<id>/messages while the call is on, and sends through
@@ -24,6 +26,13 @@ const RATE_LIMIT_PAUSE_MS = 60_000;
 export function useConsultationChat({ bookingId, role, active }: Options) {
   const [messages, setMessages] = useState<ShownMessage[]>([]);
   const [canSend, setCanSend] = useState(true);
+  const [files, setFiles] = useState<FileInfo[]>([]);
+  const [canUpload, setCanUpload] = useState(false);
+  const fileAdded = useCallback(
+    (file: FileInfo) => setFiles((current) => (current.some((f) => f.id === file.id) ? current : [...current, file])),
+    [],
+  );
+  const uploads = useFileUploads(bookingId, fileAdded);
   const [open, setOpen] = useState(false);
   const [seenFromPeer, setSeenFromPeer] = useState(0);
   const lastSavedAt = useRef<string | null>(null);
@@ -46,9 +55,11 @@ export function useConsultationChat({ bookingId, role, active }: Options) {
       const response = await fetch(`${url}${after}`, { cache: "no-store", credentials: "same-origin" });
       if (response.status === 429) pausedUntil.current = Date.now() + RATE_LIMIT_PAUSE_MS;
       if (!response.ok) return;
-      const body = (await response.json()) as { messages: ChatMessage[]; canSend: boolean };
+      const body = (await response.json()) as { messages: ChatMessage[]; canSend: boolean; files: FileInfo[]; canUpload: boolean };
       receive(body.messages);
       setCanSend(body.canSend);
+      setFiles(body.files);
+      setCanUpload(body.canUpload);
     } catch {
       // Offline for a moment: the next poll catches up.
     } finally {
@@ -111,7 +122,8 @@ export function useConsultationChat({ bookingId, role, active }: Options) {
     [messages, post],
   );
 
-  const fromPeer = messages.filter((m) => m.sender !== role).length;
+  // Messages and files from the other person both count towards "unread".
+  const fromPeer = messages.filter((m) => m.sender !== role).length + files.filter((f) => f.uploadedBy !== role).length;
   // While the panel is open, everything from the other person counts as read.
   useEffect(() => {
     if (open) setSeenFromPeer(fromPeer);
@@ -128,6 +140,9 @@ export function useConsultationChat({ bookingId, role, active }: Options) {
     latestFromPeer,
     send,
     retry,
+    files,
+    canUpload,
+    uploads,
   };
 }
 

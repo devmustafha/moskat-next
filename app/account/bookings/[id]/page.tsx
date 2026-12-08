@@ -7,6 +7,7 @@ import { BookingStatusBadge } from "@/components/bookings/booking-status";
 import { CancelForm } from "@/components/bookings/cancel-form";
 import { PayForm } from "@/components/bookings/pay-form";
 import { ChatTranscript } from "@/components/consultation/chat-transcript";
+import { ConsultationFiles } from "@/components/consultation/consultation-files";
 import { JoinCallCard } from "@/components/consultation/join-call-card";
 import { NoteView } from "@/components/consultation/note-view";
 import { EmergencyNotice } from "@/components/shared/emergency-notice";
@@ -14,9 +15,10 @@ import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Container } from "@/components/ui/container";
 import { PageHeader } from "@/components/ui/page-header";
-import { findPatientBooking, findPatientNote, listPatientMessages } from "@/lib/account/queries";
+import { findPatientBooking, findPatientNote, listPatientFiles, listPatientMessages } from "@/lib/account/queries";
 import { requirePatient } from "@/lib/auth/session";
 import { canPatientCancel } from "@/lib/booking/manage";
+import { fileWindow } from "@/lib/consultation/files";
 import { noteEditDeadline } from "@/lib/consultation/notes";
 import { isLiveHold } from "@/lib/booking/status";
 import { getDb } from "@/lib/db/server";
@@ -64,6 +66,8 @@ export default async function AccountBookingPage({ params, searchParams }: Props
   const [note, messages] = tookPlace
     ? await Promise.all([findPatientNote(db, patient, booking.id), listPatientMessages(db, patient, booking.id)])
     : [null, []];
+  const files = booking.paid ? await listPatientFiles(db, patient, booking.id) : [];
+  const canUpload = fileWindow(booking, new Date()) === "open";
 
   const flags = await searchParams;
   const now = new Date();
@@ -167,6 +171,22 @@ export default async function AccountBookingPage({ params, searchParams }: Props
                 {booking.doctor.name} hasn’t added a summary of this consultation yet. We’ll email you when they do.
               </Notice>
             )
+          )}
+
+          {(canUpload || files.length > 0) && (
+            <Card className="md:p-8">
+              <h2 className="text-h4">Results and images</h2>
+              <div className="mt-4">
+                <ConsultationFiles
+                  bookingId={booking.id}
+                  viewer="patient"
+                  peerName={booking.doctor.name}
+                  timeZone={booking.doctor.timeZone}
+                  files={files}
+                  canUpload={canUpload}
+                />
+              </div>
+            </Card>
           )}
 
           {messages.length > 0 && (

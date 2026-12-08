@@ -5,6 +5,8 @@ import { fitsWeeklyHours } from "@/lib/booking/slots";
 import type { Db } from "@/lib/db/client";
 import type { ChatMessage } from "@/lib/consultation/chat";
 import { listMessages } from "@/lib/consultation/chat-queries";
+import { bookingFileCount, listFiles } from "@/lib/consultation/file-queries";
+import type { FileInfo } from "@/lib/consultation/files";
 import { type ConsultationNote, bookingHasNote, noteFields } from "@/lib/consultation/note-queries";
 import { type ConsultationNoteInput, noteWindow } from "@/lib/consultation/notes";
 import {
@@ -126,6 +128,8 @@ export type QueueBooking = {
   paid: boolean;
   /** The doctor has written a summary of the consultation. */
   hasNote: boolean;
+  /** Results and images shared with the booking. */
+  fileCount: number;
 };
 
 /** The doctor's time zone, for showing their queue and patients' bookings. */
@@ -147,6 +151,7 @@ const queueFields = {
   patientUserId: bookings.patientUserId,
   paid: bookingIsPaid(bookings.id),
   hasNote: bookingHasNote(bookings.id),
+  fileCount: bookingFileCount(bookings.id),
 };
 
 /**
@@ -249,8 +254,8 @@ export async function listPastDoctorConsultations(db: Db, doctor: DoctorSession,
   return { timeZone, bookings: rows };
 }
 
-/** `messages`: the in-call chat, oldest first. */
-export type DoctorConsultation = QueueBooking & { timeZone: string; note: ConsultationNote | null; messages: ChatMessage[] };
+/** `messages`: the in-call chat, oldest first. `files`: results and images, without contents. */
+export type DoctorConsultation = QueueBooking & { timeZone: string; note: ConsultationNote | null; messages: ChatMessage[]; files: FileInfo[] };
 
 /** One of this doctor's bookings with its summary, or null (another doctor's, or no such booking). */
 export async function getDoctorConsultation(db: Db, doctor: DoctorSession, bookingId: string): Promise<DoctorConsultation | null> {
@@ -266,7 +271,8 @@ export async function getDoctorConsultation(db: Db, doctor: DoctorSession, booki
   ]);
   if (!row) return null;
   // The booking is this doctor's (checked above), so its chat is theirs to read.
-  return { ...row, timeZone, messages: await listMessages(db, row.id) };
+  const messages = await listMessages(db, row.id);
+  return { ...row, timeZone, messages, files: await listFiles(db, row.id) };
 }
 
 /** What the "summary added" email needs; no clinical text. */
