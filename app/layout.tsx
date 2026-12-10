@@ -3,7 +3,7 @@ import { Inter } from "next/font/google";
 import { EmergencyBar } from "@/components/layout/emergency-bar";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
-import { siteConfig } from "@/lib/site";
+import { getSiteDetails } from "@/lib/site-details-queries";
 import "./globals.css";
 
 // Variable Inter with the optical-size axis: large headings automatically use the tighter display cut.
@@ -14,13 +14,10 @@ const inter = Inter({
   variable: "--font-inter",
 });
 
-export const metadata: Metadata = {
-  title: {
-    default: siteConfig.name,
-    template: `%s | ${siteConfig.name}`,
-  },
-  description: siteConfig.description,
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { name, description } = await getSiteDetails();
+  return { title: { default: name, template: `%s | ${name}` }, description };
+}
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

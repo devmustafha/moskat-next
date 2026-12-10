@@ -24,6 +24,7 @@ import { isLiveHold } from "@/lib/booking/status";
 import { getDb } from "@/lib/db/server";
 import { formatPrice, formatSlot, formatTime } from "@/lib/format";
 import { siteConfig } from "@/lib/site";
+import { getSiteDetails } from "@/lib/site-details-queries";
 import { cn } from "@/lib/utils";
 import { cancelOwnBookingAction, payBookingAction } from "./actions";
 
@@ -72,7 +73,7 @@ export default async function AccountBookingPage({ params, searchParams }: Props
   const flags = await searchParams;
   const now = new Date();
   const cancellable = canPatientCancel(booking, now);
-  const { phone } = siteConfig.contact;
+  const { phone } = (await getSiteDetails()).contact;
   const past = booking.endsAt.getTime() <= now.getTime();
   const fee = formatPrice(booking.feeCents, booking.currency);
   const unpaid = booking.status === "pending_payment";

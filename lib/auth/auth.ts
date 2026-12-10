@@ -46,7 +46,7 @@ export function createAuth(db: Db, config: AuthConfig) {
   const secure = config.baseURL.startsWith("https://");
 
   return betterAuth({
-    appName: siteConfig.name,
+    appName: siteConfig.appName,
     baseURL: config.baseURL,
     secret: config.secret,
     trustedOrigins: [config.baseURL],

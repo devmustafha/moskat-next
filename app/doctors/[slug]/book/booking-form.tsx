@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useActionState, useEffect, useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { siteConfig } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { type BookingFormState, createBookingAction } from "./actions";
 
@@ -29,6 +28,8 @@ type BookingFormProps = {
   patient: { name: string; email: string };
   /** How long the slot is held while the patient pays. */
   holdMinutes: number;
+  /** The hospital's name (from /admin/site), in the consent text. */
+  hospitalName: string;
 };
 
 const initialState: BookingFormState = { status: "idle" };
@@ -42,7 +43,7 @@ function FieldError({ id, errors }: { id: string; errors?: string[] }) {
   );
 }
 
-export function BookingForm({ doctorSlug, doctorTimeZone, timeZoneLabel, feeLabel, days, patient, holdMinutes }: BookingFormProps) {
+export function BookingForm({ doctorSlug, doctorTimeZone, timeZoneLabel, feeLabel, days, patient, holdMinutes, hospitalName }: BookingFormProps) {
   const [state, formAction, pending] = useActionState(createBookingAction, initialState);
   const [removed, setRemoved] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
@@ -230,7 +231,7 @@ export function BookingForm({ doctorSlug, doctorTimeZone, timeZoneLabel, feeLabe
             <Link href="/privacy" className="link" target="_blank">
               privacy notice
             </Link>{" "}
-            and agree to {siteConfig.name} using these details to arrange my video consultation, with payment
+            and agree to {hospitalName} using these details to arrange my video consultation, with payment
             processed by Paystack.
             <FieldError id={`${ids.consent}-error`} errors={errors.consent} />
           </span>

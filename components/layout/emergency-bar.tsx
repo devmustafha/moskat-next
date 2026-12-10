@@ -1,10 +1,10 @@
 import { Siren } from "lucide-react";
 import { Container } from "@/components/ui/container";
-import { siteConfig } from "@/lib/site";
+import { getSiteDetails } from "@/lib/site-details-queries";
 
 /** Always-visible emergency notice above the header. */
-export function EmergencyBar() {
-  const { emergencyPhone } = siteConfig.contact;
+export async function EmergencyBar() {
+  const { emergencyPhone } = (await getSiteDetails()).contact;
   return (
     <aside aria-label="Emergency contact" className="bg-alert text-white">
       <Container

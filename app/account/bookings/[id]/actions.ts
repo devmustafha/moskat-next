@@ -6,6 +6,7 @@ import type { CancelState } from "@/components/bookings/cancel-form";
 import { cancelPatientBooking, findPatientBooking } from "@/lib/account/queries";
 import { getSessionOn, isPatient, type SessionUser } from "@/lib/auth/session";
 import { sendCancellationEmail } from "@/lib/booking/email";
+import { readSiteDetails } from "@/lib/site-details-queries";
 import type { CancelResult } from "@/lib/booking/manage";
 import { clientIp, isBookingRateLimited } from "@/lib/booking/rate-limit";
 import { safeErrorSummary } from "@/lib/db/errors";
@@ -47,6 +48,7 @@ export async function cancelOwnBookingAction(id: string, _previous: CancelState)
     try {
       await sendCancellationEmail(
         createMailer(),
+        await runWithDb(readSiteDetails),
         { ...booking, patientName: booking.patientName, patientEmail: booking.patientEmail },
         { refundDue },
       );

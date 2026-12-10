@@ -23,6 +23,7 @@ import { siteConfig } from "@/lib/site";
 import { CHAT_MAX_LENGTH } from "@/lib/consultation/chat";
 import { FILE_MAX_BYTES, FILE_TYPES, THUMB_MAX_BYTES } from "@/lib/consultation/files";
 import { NOTE_MAX_LENGTH } from "@/lib/consultation/notes";
+import { type SiteHours, SITE_LIMITS } from "@/lib/site-details";
 import { users } from "@/lib/db/auth-schema";
 
 export * from "@/lib/db/auth-schema";
@@ -411,3 +412,52 @@ export type ConsultationCallRow = typeof consultationCalls.$inferSelect;
 export type ConsultationNoteRow = typeof consultationNotes.$inferSelect;
 export type ConsultationMessageRow = typeof consultationMessages.$inferSelect;
 export type ConsultationFileRow = typeof consultationFiles.$inferSelect;
+
+/**
+ * The hospital's public details (name, contact details, address, opening hours, travel
+ * information), edited by admins at /admin/site. Exactly one row (id 1), inserted by its
+ * migration; the website role can read and update it, never insert or delete. Shapes and limits:
+ * lib/site-details.ts.
+ */
+export const siteSettings = pgTable(
+  "site_settings",
+  {
+    id: smallint("id").primaryKey().default(1),
+    name: text("name").notNull(),
+    tagline: text("tagline").notNull(),
+    description: text("description").notNull(),
+    phone: text("phone").notNull(),
+    emergencyPhone: text("emergency_phone").notNull(),
+    publicEmergencyPhone: text("public_emergency_phone").notNull(),
+    email: text("email").notNull(),
+    addressLine1: text("address_line1").notNull(),
+    addressLine2: text("address_line2").notNull().default(""),
+    /** `{ emergency, outpatient, online }`, each a list of `{ days, hours }` (lib/site-details.ts SiteHours). */
+    hours: jsonb("hours").$type<SiteHours>().notNull(),
+    travelByCar: text("travel_by_car").notNull(),
+    travelByBus: text("travel_by_bus").notNull(),
+    accessibility: text("accessibility").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  },
+  (table) => [
+    check("site_settings_single_row_check", sql`${table.id} = 1`),
+    check("site_settings_name_check", sql`char_length(${table.name}) between 1 and ${sql.raw(String(SITE_LIMITS.name))}`),
+    check("site_settings_tagline_check", sql`char_length(${table.tagline}) between 1 and ${sql.raw(String(SITE_LIMITS.tagline))}`),
+    check("site_settings_description_check", sql`char_length(${table.description}) between 1 and ${sql.raw(String(SITE_LIMITS.description))}`),
+    check(
+      "site_settings_phones_check",
+      sql.raw(["phone", "emergency_phone", "public_emergency_phone"].map((column) => `char_length(${column}) between 3 and ${SITE_LIMITS.phone}`).join(" and ")),
+    ),
+    check("site_settings_email_check", sql`char_length(${table.email}) between 3 and ${sql.raw(String(SITE_LIMITS.email))}`),
+    check(
+      "site_settings_address_check",
+      sql`char_length(${table.addressLine1}) between 1 and ${sql.raw(String(SITE_LIMITS.addressLine))} and char_length(${table.addressLine2}) <= ${sql.raw(String(SITE_LIMITS.addressLine))}`,
+    ),
+    check("site_settings_hours_check", sql`jsonb_typeof(${table.hours}) = 'object'`),
+    check(
+      "site_settings_travel_check",
+      sql.raw(["travel_by_car", "travel_by_bus", "accessibility"].map((column) => `char_length(${column}) between 1 and ${SITE_LIMITS.travel}`).join(" and ")),
+    ),
+  ],
+);

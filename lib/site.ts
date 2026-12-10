@@ -1,12 +1,11 @@
 /**
- * Central site metadata, contact details and opening hours.
- * Contact details below are placeholders (555-01xx numbers and a .example domain are reserved
- * for fiction); replace them with the hospital's real details before launch.
+ * Site settings that live in code: booking, call and sign-in rules, the email sender and
+ * navigation. The hospital's name, contact details, address, opening hours and travel information
+ * are edited by admins at /admin/site: read them with `getSiteDetails()` (lib/site-details-queries.ts).
  */
 export const siteConfig = {
-  name: "Moskat",
-  tagline: "Hospital & online care",
-  description: "Specialist hospital care in person and online, from a team that takes time to listen.",
+  /** Better Auth's internal app name; never shown to visitors (they see the name from /admin/site). */
+  appName: "Moskat",
   locale: "en-NG",
   /** Paystack charges in NGN; every amount is integer kobo (minor units). */
   currency: "NGN",
@@ -90,31 +89,6 @@ export const siteConfig = {
 
   /** Where every "Book an online consultation" call to action points: patients choose a doctor first. */
   bookingHref: "/doctors",
-
-  contact: {
-    phone: { label: "+1 (555) 010-0123", href: "tel:+15550100123" },
-    emergencyPhone: { label: "+1 (555) 010-0100", href: "tel:+15550100100" },
-    /** Shown next to the hospital's emergency line; the public number for ambulances. */
-    publicEmergency: { label: "911", href: "tel:911" },
-    email: { label: "hello@moskat.example", href: "mailto:hello@moskat.example" },
-    address: ["120 Riverside Avenue", "Springfield, ST 01234"],
-    directionsHref: "https://www.google.com/maps/search/?api=1&query=120+Riverside+Avenue+Springfield",
-    /** Google Maps embed (no API key needed). Replace the query with the real address. */
-    mapEmbedSrc: "https://www.google.com/maps?q=120+Riverside+Avenue+Springfield&output=embed",
-  },
-
-  hours: [
-    { service: "Emergency department", times: [{ days: "Every day", hours: "Open 24 hours" }], emergency: true },
-    {
-      service: "Outpatient clinics",
-      times: [
-        { days: "Monday – Friday", hours: "8:00 am – 6:00 pm" },
-        { days: "Saturday", hours: "9:00 am – 2:00 pm" },
-        { days: "Sunday", hours: "Closed" },
-      ],
-    },
-    { service: "Online consultations", times: [{ days: "Every day", hours: "7:00 am – 10:00 pm" }] },
-  ],
 
   /** Main navigation (header). The logo links home. */
   nav: [

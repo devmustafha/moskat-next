@@ -17,16 +17,16 @@ import { SectionHeading } from "@/components/ui/section-heading";
 import { articlesByDate } from "@/lib/data/articles";
 import { getDepartmentBySlug, getDoctorBySlug, getDoctorsByDepartment } from "@/lib/db/queries";
 import { formatPrice } from "@/lib/format";
-import { siteConfig } from "@/lib/site";
+import { getSiteDetails } from "@/lib/site-details-queries";
 
 type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const doctor = await getDoctorBySlug((await params).slug);
+  const [doctor, site] = await Promise.all([getDoctorBySlug((await params).slug), getSiteDetails()]);
   if (!doctor) return {};
   return {
     title: `${doctor.name}, ${doctor.specialty}`,
-    description: `${doctor.name} is a ${doctor.specialty.toLowerCase()} at ${siteConfig.name} with ${doctor.yearsExperience} years’ experience. Video consultations ${formatPrice(doctor.consultationFeeCents, doctor.currency)} for ${doctor.consultationMinutes} minutes.`,
+    description: `${doctor.name} is a ${doctor.specialty.toLowerCase()} at ${site.name} with ${doctor.yearsExperience} years’ experience. Video consultations ${formatPrice(doctor.consultationFeeCents, doctor.currency)} for ${doctor.consultationMinutes} minutes.`,
   };
 }
 
@@ -40,7 +40,7 @@ export default async function DoctorProfilePage({ params }: Props) {
   ]);
   const colleagues = team.filter((other) => other.slug !== doctor.slug);
   const written = articlesByDate.filter((article) => article.author === doctor.slug);
-  const { phone } = siteConfig.contact;
+  const { phone } = (await getSiteDetails()).contact;
   const canBook = doctor.videoDays.length > 0;
 
   const facts = [

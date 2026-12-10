@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Section } from "@/components/ui/container";
 import { PageHeader } from "@/components/ui/page-header";
 import { listDepartments } from "@/lib/db/queries";
-import { siteConfig } from "@/lib/site";
+import { getSiteDetails } from "@/lib/site-details-queries";
 
 export const metadata: Metadata = {
   title: "Departments and services",
@@ -16,7 +16,8 @@ export const metadata: Metadata = {
 };
 
 export default async function DepartmentsPage() {
-  const departments = await listDepartments();
+  const [departments, site] = await Promise.all([listDepartments(), getSiteDetails()]);
+  const { phone } = site.contact;
   const withVideo = departments.filter((department) => department.onlineConsultations).length;
   return (
     <>
@@ -41,11 +42,11 @@ export default async function DepartmentsPage() {
               and the right type of appointment.
             </p>
             <a
-              href={siteConfig.contact.phone.href}
+              href={phone.href}
               className={buttonClasses({ variant: "outline", withIcon: false, className: "mt-6 gap-2" })}
             >
               <Phone aria-hidden="true" className="size-4 text-brand-700" strokeWidth={1.75} />
-              {siteConfig.contact.phone.label}
+              {phone.label}
             </a>
           </Card>
           <Card className="md:p-10">

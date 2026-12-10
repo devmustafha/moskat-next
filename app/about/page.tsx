@@ -12,12 +12,15 @@ import { SectionHeading } from "@/components/ui/section-heading";
 import { listDepartments } from "@/lib/db/queries";
 import { accreditations, stats } from "@/lib/data/trust";
 import { images } from "@/lib/images";
-import { siteConfig } from "@/lib/site";
+import { getSiteDetails } from "@/lib/site-details-queries";
 
-export const metadata: Metadata = {
-  title: "About us",
-  description: `${siteConfig.name} is a specialist hospital offering in-person and online care, with a team that takes time to listen.`,
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { name } = await getSiteDetails();
+  return {
+    title: "About us",
+    description: `${name} is a specialist hospital offering in-person and online care, with a team that takes time to listen.`,
+  };
+}
 
 
 const values: { icon: LucideIcon; title: string; text: string }[] = [
@@ -55,7 +58,8 @@ function facilitiesFor(departmentCount: number) {
 }
 
 export default async function AboutPage() {
-  const facilities = facilitiesFor((await listDepartments()).length);
+  const [departments, { name }] = await Promise.all([listDepartments(), getSiteDetails()]);
+  const facilities = facilitiesFor(departments.length);
   return (
     <>
       <PageHeader
@@ -65,7 +69,7 @@ export default async function AboutPage() {
             A hospital built around people, <span className="text-ink-subtle">not paperwork.</span>
           </>
         }
-        description={`For over 30 years, ${siteConfig.name} has cared for families across our community. Today we bring that same care to your home, with video consultations from the specialists you’d see in person.`}
+        description={`For over 30 years, ${name} has cared for families across our community. Today we bring that same care to your home, with video consultations from the specialists you’d see in person.`}
       />
 
       <section aria-label="Our hospital" className="pb-section">
@@ -91,7 +95,7 @@ export default async function AboutPage() {
           </h2>
           <div className="max-w-copy space-y-5 text-body text-ink-muted">
             <p>
-              {siteConfig.name} opened as a small community clinic with a simple promise: every patient would be
+              {name} opened as a small community clinic with a simple promise: every patient would be
               seen by someone with the time to listen. As our community grew, so did we, adding specialist
               departments, an emergency department that never closes, and modern diagnostics under one roof.
             </p>

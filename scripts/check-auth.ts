@@ -592,7 +592,7 @@ try {
 
   // Admin.
   {
-    for (const path of ["/admin/bookings", "/admin/doctors", "/admin/pricing", "/admin/departments", "/admin/doctors/new", `/admin/doctors/${doctorIdX}`]) {
+    for (const path of ["/admin/bookings", "/admin/doctors", "/admin/pricing", "/admin/departments", "/admin/site", "/admin/doctors/new", `/admin/doctors/${doctorIdX}`]) {
       const r = await page(visitors.Admin, path);
       check(`Admin: ${path} 200`, r.status === 200, `${r.status}`);
     }
@@ -601,12 +601,12 @@ try {
       check(`Admin: ${path} 404`, r.status === 404, `${r.status}`);
     }
     for (const [name, visitor] of [["A", visitors.A], ["X", visitors.X]] as const) {
-      for (const path of ["/admin/doctors/new", `/admin/doctors/${doctorIdX}`]) {
+      for (const path of ["/admin/doctors/new", `/admin/doctors/${doctorIdX}`, "/admin/site"]) {
         const r = await page(visitor, path);
         check(`${name}: ${path} 403`, r.status === 403, `${r.status}`);
       }
     }
-    for (const path of ["/admin/doctors/new", `/admin/doctors/${doctorIdX}`]) {
+    for (const path of ["/admin/doctors/new", `/admin/doctors/${doctorIdX}`, "/admin/site"]) {
       const r = await page(new Visitor(), path);
       check(`signed out: ${path} → sign-in`, r.status >= 300 && r.status < 400 && r.location === `/sign-in?next=${encodeURIComponent(path)}`, `${r.status} ${r.location}`);
     }

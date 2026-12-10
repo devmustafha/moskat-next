@@ -1,5 +1,4 @@
 import { escapeHtml } from "@/lib/email/html";
-import { siteConfig } from "@/lib/site";
 
 /**
  * Account emails (password reset, password changed). Pure, so they're unit-tested; sent by
@@ -7,6 +6,9 @@ import { siteConfig } from "@/lib/site";
  */
 
 export type AccountEmail = { subject: string; text: string; html: string };
+
+/** The hospital's name and contact email (lib/site-details.ts SiteDetails). */
+export type EmailSite = { name: string; email: string };
 
 function page(heading: string, paragraphs: string[], button?: { href: string; label: string }) {
   const body = paragraphs.map((text) => `<p style="margin:0 0 16px">${escapeHtml(text)}</p>`).join("");
@@ -19,11 +21,11 @@ function page(heading: string, paragraphs: string[], button?: { href: string; la
 }
 
 /** The link to choose a new password. `url` carries the token after "#", so it never reaches server logs. */
-export function passwordResetEmail({ name, url, minutes }: { name: string; url: string; minutes: number }): AccountEmail {
-  const subject = `Reset your ${siteConfig.name} password`;
+export function passwordResetEmail({ site, name, url, minutes }: { site: EmailSite; name: string; url: string; minutes: number }): AccountEmail {
+  const subject = `Reset your ${site.name} password`;
   const paragraphs = [
     `Hello ${name},`,
-    `We received a request to reset the password for your ${siteConfig.name} account. Use the link below to choose a new one. It works once, for ${minutes} minutes.`,
+    `We received a request to reset the password for your ${site.name} account. Use the link below to choose a new one. It works once, for ${minutes} minutes.`,
     "If you didn’t ask for this, you can ignore this email: your password stays the same.",
   ];
   return {
@@ -34,12 +36,12 @@ export function passwordResetEmail({ name, url, minutes }: { name: string; url: 
 }
 
 /** Sent after a reset, so someone who didn't ask for it finds out. */
-export function passwordChangedEmail({ name, resetUrl }: { name: string; resetUrl: string }): AccountEmail {
-  const subject = `Your ${siteConfig.name} password was changed`;
+export function passwordChangedEmail({ site, name, resetUrl }: { site: EmailSite; name: string; resetUrl: string }): AccountEmail {
+  const subject = `Your ${site.name} password was changed`;
   const paragraphs = [
     `Hello ${name},`,
-    `The password for your ${siteConfig.name} account was just changed, and you’ve been signed out everywhere.`,
-    `If this wasn’t you, reset your password now and contact the hospital: ${siteConfig.contact.email.label}.`,
+    `The password for your ${site.name} account was just changed, and you’ve been signed out everywhere.`,
+    `If this wasn’t you, reset your password now and contact the hospital: ${site.email}.`,
   ];
   return {
     subject,
@@ -52,13 +54,13 @@ export function passwordChangedEmail({ name, resetUrl }: { name: string; resetUr
  * A new doctor's invite: a link to set the password for the account the hospital created. `url`
  * carries the token after "#", like the reset link. Never contains a password.
  */
-export function doctorInviteEmail({ name, email, url, days }: { name: string; email: string; url: string; days: number }): AccountEmail {
-  const subject = `Set up your ${siteConfig.name} doctor account`;
+export function doctorInviteEmail({ site, name, email, url, days }: { site: EmailSite; name: string; email: string; url: string; days: number }): AccountEmail {
+  const subject = `Set up your ${site.name} doctor account`;
   const paragraphs = [
     `Hello ${name},`,
-    `${siteConfig.name} has created a doctor account for you. Your sign-in email is ${email}. Use the link below to choose your password. It works once, for ${days} days.`,
+    `${site.name} has created a doctor account for you. Your sign-in email is ${email}. Use the link below to choose your password. It works once, for ${days} days.`,
     "After that, sign in to see your consultation queue, set your weekly hours and edit your profile.",
-    `If you weren’t expecting this, you can ignore this email, or contact the hospital: ${siteConfig.contact.email.label}.`,
+    `If you weren’t expecting this, you can ignore this email, or contact the hospital: ${site.email}.`,
   ];
   return {
     subject,

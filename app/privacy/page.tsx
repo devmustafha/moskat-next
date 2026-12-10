@@ -2,16 +2,21 @@ import type { Metadata } from "next";
 import { Container } from "@/components/ui/container";
 import { PageHeader } from "@/components/ui/page-header";
 import { siteConfig } from "@/lib/site";
+import { getSiteDetails } from "@/lib/site-details-queries";
 
-export const metadata: Metadata = {
-  title: "Privacy notice",
-  description: `How ${siteConfig.name} uses the details you give when booking an online consultation.`,
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { name } = await getSiteDetails();
+  return {
+    title: "Privacy notice",
+    description: `How ${name} uses the details you give when booking an online consultation.`,
+  };
+}
 
 // Placeholder text describing how the booking system actually handles data. Have it reviewed
 // by the hospital's data protection lead before launch.
-export default function PrivacyPage() {
-  const { booking, contact } = siteConfig;
+export default async function PrivacyPage() {
+  const { booking } = siteConfig;
+  const { contact } = await getSiteDetails();
   const sections = [
     {
       title: "What we collect when you book online",

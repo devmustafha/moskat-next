@@ -5,14 +5,18 @@ import { EmergencyNotice } from "@/components/shared/emergency-notice";
 import { Container } from "@/components/ui/container";
 import { PageHeader } from "@/components/ui/page-header";
 import { faqGroups } from "@/lib/data/faqs";
-import { siteConfig } from "@/lib/site";
+import { getSiteDetails } from "@/lib/site-details-queries";
 
-export const metadata: Metadata = {
-  title: "Frequently asked questions",
-  description: `Answers about online consultations, booking, payment, visiting ${siteConfig.name} and your records.`,
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { name } = await getSiteDetails();
+  return {
+    title: "Frequently asked questions",
+    description: `Answers about online consultations, booking, payment, visiting ${name} and your records.`,
+  };
+}
 
-export default function FaqPage() {
+export default async function FaqPage() {
+  const { phone } = (await getSiteDetails()).contact;
   return (
     <>
       <PageHeader
@@ -25,8 +29,8 @@ export default function FaqPage() {
         description={
           <>
             Can’t find what you need? Call us on{" "}
-            <a href={siteConfig.contact.phone.href} className="link text-ink">
-              {siteConfig.contact.phone.label}
+            <a href={phone.href} className="link text-ink">
+              {phone.label}
             </a>{" "}
             during clinic hours.
           </>

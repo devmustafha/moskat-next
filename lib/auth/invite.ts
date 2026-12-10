@@ -3,6 +3,8 @@ import type { Db } from "@/lib/db/client";
 import { createMailer } from "@/lib/email/resend";
 import { siteUrl } from "@/lib/origin";
 import { siteConfig } from "@/lib/site";
+import { emailSite } from "@/lib/site-details";
+import { readSiteDetails } from "@/lib/site-details-queries";
 import { doctorInviteEmail } from "./account-emails";
 import { createInviteToken } from "./invite-token";
 
@@ -18,9 +20,10 @@ import { createInviteToken } from "./invite-token";
 export async function sendDoctorInvite(db: Db, user: { id: string; name: string; email: string }, now = new Date()) {
   const token = await createInviteToken(db, user.id, now);
   const url = siteUrl(`/set-password#token=${encodeURIComponent(token)}`);
-  const email = doctorInviteEmail({ name: user.name, email: user.email, url, days: siteConfig.auth.inviteDays });
+  const site = emailSite(await readSiteDetails(db));
+  const email = doctorInviteEmail({ site, name: user.name, email: user.email, url, days: siteConfig.auth.inviteDays });
   await createMailer().send({
-    from: { name: siteConfig.name, email: siteConfig.email.from.email },
+    from: { name: site.name, email: siteConfig.email.from.email },
     to: { name: user.name, email: user.email },
     ...email,
   });

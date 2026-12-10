@@ -155,6 +155,20 @@
       "when": 1796736962803,
       "tag": "0021_consultation_file_previews",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796738811607,
+      "tag": "0022_site_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796738813546,
+      "tag": "0023_site_settings_row_and_grants",
+      "breakpoints": true
     }
   ]
 }

@@ -6,6 +6,8 @@ import { runWithDb } from "@/lib/db/server";
 import { createMailer } from "@/lib/email/resend";
 import { siteUrl } from "@/lib/origin";
 import { siteConfig } from "@/lib/site";
+import { emailSite } from "@/lib/site-details";
+import { readSiteDetails } from "@/lib/site-details-queries";
 import { passwordChangedEmail, passwordResetEmail } from "./account-emails";
 import type { PasswordResetHooks } from "./auth";
 
@@ -21,7 +23,12 @@ import type { PasswordResetHooks } from "./auth";
  */
 
 const HOUR = 60 * 60 * 1000;
-const from = { name: siteConfig.name, email: siteConfig.email.from.email };
+
+/** The hospital's name and contact email for the message, and the sender (named after the hospital). */
+async function sender() {
+  const site = emailSite(await runWithDb(readSiteDetails));
+  return { site, from: { name: site.name, email: siteConfig.email.from.email } };
+}
 
 function inBackground(label: string, userId: string, task: () => Promise<void>) {
   after(async () => {
@@ -39,14 +46,16 @@ export const passwordResetHooks: PasswordResetHooks = {
       const limited = await runWithDb((db) => isRateLimited(db, `password-reset:${user.id}`, siteConfig.auth.passwordResetEmailsPerHour, Date.now(), HOUR));
       if (limited) return void console.warn(`password reset email skipped for user ${user.id}: hourly limit reached`);
       const url = siteUrl(`/reset-password#token=${encodeURIComponent(token)}`);
-      const email = passwordResetEmail({ name: user.name, url, minutes: siteConfig.auth.passwordResetMinutes });
+      const { site, from } = await sender();
+      const email = passwordResetEmail({ site, name: user.name, url, minutes: siteConfig.auth.passwordResetMinutes });
       await createMailer().send({ from, to: { name: user.name, email: user.email }, ...email });
     });
   },
 
   notifyChanged(user) {
     inBackground("password changed email", user.id, async () => {
-      const email = passwordChangedEmail({ name: user.name, resetUrl: siteUrl("/forgot-password") });
+      const { site, from } = await sender();
+      const email = passwordChangedEmail({ site, name: user.name, resetUrl: siteUrl("/forgot-password") });
       await createMailer().send({ from, to: { name: user.name, email: user.email }, ...email });
     });
   },
