@@ -83,8 +83,8 @@ export const DEFAULT_SITE_DETAILS: SiteDetailsInput = {
   emergencyPhone: "+1 (555) 010-0100",
   publicEmergencyPhone: "911",
   email: "hello@moskat.example",
-  addressLine1: "120 Riverside Avenue",
-  addressLine2: "Springfield, ST 01234",
+  addressLine1: "Imam Salihu Lane, Off Abdulazeez Attah Road.",
+  addressLine2: "Opposite Adabata Junction, Baboko, Ilorin. Kwara State, Nigeria.",
   hours: {
     emergency: [{ days: "Every day", hours: "Open 24 hours" }],
     outpatient: [
@@ -94,9 +94,9 @@ export const DEFAULT_SITE_DETAILS: SiteDetailsInput = {
     ],
     online: [{ days: "Every day", hours: "7:00 am – 10:00 pm" }],
   },
-  travelByCar: "Free parking on site, with accessible bays beside every entrance.",
-  travelByBus: "Routes 4, 12 and 27 stop outside the main entrance on Riverside Avenue.",
-  accessibility: "Step-free access, lifts and accessible toilets in every building. Wheelchairs at main reception.",
+  travelByCar: "",
+  travelByBus: "",
+  accessibility: "",
 };
 
 /** One line of text: control characters removed, runs of whitespace (newlines included) made one space. */
@@ -160,9 +160,9 @@ export const siteDetailsSchema = z.object({
     outpatient: hoursRows("Outpatient clinics"),
     online: hoursRows("Online consultations"),
   }),
-  travelByCar: line("By car", SITE_LIMITS.travel),
-  travelByBus: line("By bus", SITE_LIMITS.travel),
-  accessibility: line("Accessibility", SITE_LIMITS.travel),
+  travelByCar: line("By car", SITE_LIMITS.travel, { required: false }),
+  travelByBus: line("By bus", SITE_LIMITS.travel, { required: false }),
+  accessibility: line("Accessibility", SITE_LIMITS.travel, { required: false }),
 }) satisfies z.ZodType<SiteDetailsInput, unknown>;
 
 /** The form field for one cell of the opening hours: `hours.outpatient.2.days`. */

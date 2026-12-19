@@ -395,11 +395,13 @@ up to 4,000 characters each). The rules are in `lib/consultation/notes.ts` and a
 - **Site details** on `/admin/site`:
   - **What admins edit:** the hospital's name, tagline and description, the main phone number,
     24-hour emergency line, public emergency number and email, the address, opening hours (up to
-    5 rows for each of the three services), and the contact page's "Getting here" text.
+    5 rows for each of the three services), and the contact page's "Getting here" text
+    (optional: empty items are left out, and with none the section is hidden).
   - **Where it shows:** the emergency bar, header, footer, home page, contact page, page titles
     and emails. Changes show on the next page load.
   - **Storage:** the single `site_settings` row (migration 0022). Migration 0023 seeds it with
     the placeholder details the site launched with, so **replace them before launch**.
+    Migration 0024 sets the real address and 0025 clears the placeholder travel text.
   - **Links:** the map, directions, `tel:` and `mailto:` links are made from what's saved. Admins
     never type a URL.
   - **Rules:** in `lib/site-details.ts`, unit-tested. Booking rules, navigation and the email

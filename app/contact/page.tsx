@@ -24,12 +24,12 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function ContactPage() {
   const site = await getSiteDetails();
   const { contact } = site;
-  // Travel details, as set at /admin/site.
+  // Travel details, as set at /admin/site; empty ones are left out.
   const gettingHere = [
     { icon: Car, title: "By car", text: site.gettingHere.car },
     { icon: Bus, title: "By bus", text: site.gettingHere.bus },
     { icon: Accessibility, title: "Accessibility", text: site.gettingHere.accessibility },
-  ];
+  ].filter((item) => item.text);
   return (
     <>
       <PageHeader
@@ -123,18 +123,22 @@ export default async function ContactPage() {
               <span className="sr-only">(opens in a new tab)</span>
             </ButtonAnchor>
 
-            <h3 className="mt-10 text-small font-medium">Getting here</h3>
-            <ul className="mt-3 divide-y border-y">
-              {gettingHere.map((item) => (
-                <li key={item.title} className="flex gap-3 py-4 text-small">
-                  <item.icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand-700" strokeWidth={1.75} />
-                  <span>
-                    <span className="block font-medium">{item.title}</span>
-                    <span className="text-ink-muted">{item.text}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
+            {gettingHere.length > 0 && (
+              <>
+                <h3 className="mt-10 text-small font-medium">Getting here</h3>
+                <ul className="mt-3 divide-y border-y">
+                  {gettingHere.map((item) => (
+                    <li key={item.title} className="flex gap-3 py-4 text-small">
+                      <item.icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand-700" strokeWidth={1.75} />
+                      <span>
+                        <span className="block font-medium">{item.title}</span>
+                        <span className="text-ink-muted">{item.text}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
           </Card>
         </div>
       </Section>

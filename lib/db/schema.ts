@@ -457,7 +457,7 @@ export const siteSettings = pgTable(
     check("site_settings_hours_check", sql`jsonb_typeof(${table.hours}) = 'object'`),
     check(
       "site_settings_travel_check",
-      sql.raw(["travel_by_car", "travel_by_bus", "accessibility"].map((column) => `char_length(${column}) between 1 and ${SITE_LIMITS.travel}`).join(" and ")),
+      sql.raw(["travel_by_car", "travel_by_bus", "accessibility"].map((column) => `char_length(${column}) <= ${SITE_LIMITS.travel}`).join(" and ")),
     ),
   ],
 );

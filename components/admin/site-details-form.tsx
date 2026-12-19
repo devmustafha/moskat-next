@@ -121,19 +121,19 @@ export function SiteDetailsForm({ details }: { details: SiteDetailsInput }) {
         </div>
       </Fieldset>
 
-      <Fieldset legend="Getting here" description="On the contact page, next to the map.">
+      <Fieldset legend="Getting here" description="On the contact page, next to the map. Leave a box empty to leave it out; with all three empty, the section is hidden.">
         <div className="grid gap-5 sm:grid-cols-3">
           <label className={label}>
             By car
-            <textarea name="travelByCar" rows={4} required maxLength={SITE_LIMITS.travel} defaultValue={details.travelByCar} className="field" />
+            <textarea name="travelByCar" rows={4} maxLength={SITE_LIMITS.travel} defaultValue={details.travelByCar} className="field" />
           </label>
           <label className={label}>
             By bus
-            <textarea name="travelByBus" rows={4} required maxLength={SITE_LIMITS.travel} defaultValue={details.travelByBus} className="field" />
+            <textarea name="travelByBus" rows={4} maxLength={SITE_LIMITS.travel} defaultValue={details.travelByBus} className="field" />
           </label>
           <label className={label}>
             Accessibility
-            <textarea name="accessibility" rows={4} required maxLength={SITE_LIMITS.travel} defaultValue={details.accessibility} className="field" />
+            <textarea name="accessibility" rows={4} maxLength={SITE_LIMITS.travel} defaultValue={details.accessibility} className="field" />
           </label>
         </div>
       </Fieldset>

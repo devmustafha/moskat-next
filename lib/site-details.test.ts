@@ -70,6 +70,11 @@ describe("siteDetailsSchema", () => {
     expect(result.success && result.data.addressLine2).toBe("");
   });
 
+  it("allows empty travel details", () => {
+    const result = form({ travelByCar: "", travelByBus: " ", accessibility: "" });
+    expect(result.success && [result.data.travelByCar, result.data.travelByBus, result.data.accessibility]).toEqual(["", "", ""]);
+  });
+
   it("drops blank rows of opening hours, and keeps the order of the rest", () => {
     const result = form({
       [hoursFieldName("outpatient", 0, "days")]: "",
@@ -108,7 +113,7 @@ describe("links", () => {
 
   it("toSiteDetails builds the page shape, skipping an empty address line", () => {
     const site = toSiteDetails({ ...DEFAULT_SITE_DETAILS, addressLine2: "" });
-    expect(site.contact.address).toEqual(["120 Riverside Avenue"]);
+    expect(site.contact.address).toEqual([DEFAULT_SITE_DETAILS.addressLine1]);
     expect(site.contact.email).toEqual({ label: "hello@moskat.example", href: "mailto:hello@moskat.example" });
     expect(site.contact.publicEmergency).toEqual({ label: "911", href: "tel:911" });
     expect(site.hours.map((entry) => [entry.key, entry.emergency])).toEqual([
