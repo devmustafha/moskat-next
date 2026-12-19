@@ -71,20 +71,19 @@ export type SiteDetails = {
 };
 
 /**
- * The details the site launched with (placeholders: 555-01xx numbers and a .example domain are
- * reserved for fiction). Migration 0022 stores the same values; these are only used if the row is
- * missing.
+ * The hospital's details (the email is still a placeholder: .example domains are reserved for
+ * fiction). Migrations 0023 to 0026 store the same values; these are only used if the row is missing.
  */
 export const DEFAULT_SITE_DETAILS: SiteDetailsInput = {
   name: "Moskat",
   tagline: "Hospital & online care",
   description: "Specialist hospital care in person and online, from a team that takes time to listen.",
-  phone: "+1 (555) 010-0123",
-  emergencyPhone: "+1 (555) 010-0100",
-  publicEmergencyPhone: "911",
+  phone: "+234 813 404 3300",
+  emergencyPhone: "+234 813 404 3300",
+  publicEmergencyPhone: "112",
   email: "hello@moskat.example",
-  addressLine1: "120 Riverside Avenue",
-  addressLine2: "Springfield, ST 01234",
+  addressLine1: "Imam Salihu Lane, Off Abdulazeez Attah Road.",
+  addressLine2: "Opposite Adabata Junction, Baboko, Ilorin. Kwara State, Nigeria.",
   hours: {
     emergency: [{ days: "Every day", hours: "Open 24 hours" }],
     outpatient: [
@@ -94,9 +93,9 @@ export const DEFAULT_SITE_DETAILS: SiteDetailsInput = {
     ],
     online: [{ days: "Every day", hours: "7:00 am – 10:00 pm" }],
   },
-  travelByCar: "Free parking on site, with accessible bays beside every entrance.",
-  travelByBus: "Routes 4, 12 and 27 stop outside the main entrance on Riverside Avenue.",
-  accessibility: "Step-free access, lifts and accessible toilets in every building. Wheelchairs at main reception.",
+  travelByCar: "",
+  travelByBus: "",
+  accessibility: "",
 };
 
 /** One line of text: control characters removed, runs of whitespace (newlines included) made one space. */
@@ -160,9 +159,9 @@ export const siteDetailsSchema = z.object({
     outpatient: hoursRows("Outpatient clinics"),
     online: hoursRows("Online consultations"),
   }),
-  travelByCar: line("By car", SITE_LIMITS.travel),
-  travelByBus: line("By bus", SITE_LIMITS.travel),
-  accessibility: line("Accessibility", SITE_LIMITS.travel),
+  travelByCar: line("By car", SITE_LIMITS.travel, { required: false }),
+  travelByBus: line("By bus", SITE_LIMITS.travel, { required: false }),
+  accessibility: line("Accessibility", SITE_LIMITS.travel, { required: false }),
 }) satisfies z.ZodType<SiteDetailsInput, unknown>;
 
 /** The form field for one cell of the opening hours: `hours.outpatient.2.days`. */

@@ -169,6 +169,27 @@
       "when": 1796738813546,
       "tag": "0023_site_settings_row_and_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797673655776,
+      "tag": "0024_site_address",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797673799263,
+      "tag": "0025_site_travel_optional",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797675741383,
+      "tag": "0026_site_phones",
+      "breakpoints": true
     }
   ]
 }
