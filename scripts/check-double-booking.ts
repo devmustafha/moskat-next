@@ -3,7 +3,7 @@
  * same slot, each on its own connection, and expects exactly one to succeed. Then removes them and
  * the temporary patient account it books with.
  *
- *   DATABASE_URL=… npx tsx scripts/check-double-booking.ts [doctor-slug]
+ *   DATABASE_URL=… npx tsx scripts/check-double-booking.ts <doctor-slug>   # a doctor with weekly hours
  *
  * Use a development database only: it writes (and deletes) a test account and test bookings.
  */
@@ -22,7 +22,8 @@ const url = process.env.DATABASE_URL;
 if (!url) throw new Error("Set DATABASE_URL.");
 
 const ATTEMPTS = 20;
-const slug = process.argv[2] ?? "arjun-mehta";
+const slug = process.argv[2];
+if (!slug) throw new Error("Pass the slug of a doctor with weekly hours, e.g. ibraheem-katibi.");
 const run = Date.now().toString(36);
 
 const { startsAt, patient } = await withDb(url, async (db) => {

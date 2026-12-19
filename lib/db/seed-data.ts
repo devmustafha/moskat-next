@@ -2,8 +2,8 @@ import type { ImageAsset } from "@/lib/images";
 import type { Department, Doctor } from "@/lib/db/types";
 
 /**
- * Sample catalogue loaded by `npm run db:seed`. Names, qualifications and biographies are fictional
- * placeholders; photos are from Unsplash. Replace with the hospital's real, verified data.
+ * Catalogue loaded by `npm run db:seed`: the departments (placeholder text to replace with the
+ * hospital's real, verified details) and any sample doctors.
  */
 export type SeedDepartment = Omit<Department, "id">;
 
@@ -114,129 +114,8 @@ export const seedDepartments: SeedDepartment[] = [
   },
 ];
 
-export const seedDoctors: SeedDoctor[] = [
-  {
-    slug: "amara-okafor",
-    name: "Dr. Amara Okafor",
-    specialty: "Obstetrician & gynaecologist",
-    department: "womens-health",
-    yearsExperience: 14,
-    qualifications: ["MBBS, University of Lagos", "MRCOG, Royal College of Obstetricians & Gynaecologists", "Diploma in Fetal Medicine"],
-    languages: ["English", "Igbo"],
-    bio: [
-      "Dr. Okafor leads our antenatal service and has supported thousands of families through pregnancy and birth. She is known for explaining every option clearly, so patients feel part of each decision.",
-      "Before joining Moskat she trained in fetal medicine and worked in a busy teaching hospital labour ward.",
-    ],
-    interests: ["High-risk pregnancy", "Antenatal care", "Endometriosis", "Menopause"],
-    videoDays: ["Monday", "Wednesday", "Friday"],
-    consultationFeeCents: 2_500_000,
-    photo: {
-      src: "https://images.unsplash.com/photo-1643297654416-05795d62e39c",
-      width: 800,
-      height: 1000,
-      alt: "Portrait of Dr. Amara Okafor smiling, wearing a white coat and holding a stethoscope",
-      credit: "Eben Kassaye on Unsplash",
-    },
-  },
-  {
-    slug: "arjun-mehta",
-    name: "Dr. Arjun Mehta",
-    specialty: "Consultant cardiologist",
-    department: "cardiology",
-    yearsExperience: 12,
-    qualifications: ["MBBS, MD (Internal Medicine)", "DM (Cardiology)", "Fellow, American College of Cardiology"],
-    languages: ["English", "Hindi"],
-    bio: [
-      "Dr. Mehta specialises in preventing heart disease and in helping people manage high blood pressure for the long term. He runs our hypertension clinic and the cardiac rehabilitation programme.",
-      "He believes most heart health happens between appointments, so he spends time making sure every patient leaves with a plan they can follow at home.",
-    ],
-    interests: ["Hypertension", "Preventive cardiology", "Heart failure", "Cardiac rehabilitation"],
-    videoDays: ["Tuesday", "Thursday"],
-    consultationFeeCents: 3_500_000,
-    photo: {
-      src: "https://images.unsplash.com/photo-1612349317150-e413f6a5b16d",
-      width: 800,
-      height: 1000,
-      alt: "Portrait of Dr. Arjun Mehta in a white coat with a stethoscope, arms crossed",
-      credit: "Usman Yousaf on Unsplash",
-    },
-  },
-  {
-    slug: "elena-ruiz",
-    name: "Dr. Elena Ruiz",
-    specialty: "Paediatrician",
-    department: "paediatrics",
-    yearsExperience: 9,
-    qualifications: ["MD, Universidad de Barcelona", "Board certified in Paediatrics", "Postgraduate Certificate in Paediatric Allergy"],
-    languages: ["English", "Spanish"],
-    bio: [
-      "Dr. Ruiz cares for children from newborns to teenagers, with a particular interest in allergies, eczema and asthma. Parents value her calm manner and practical advice.",
-      "She runs our evening video clinic, so families can get advice without taking children out of school.",
-    ],
-    interests: ["Childhood asthma", "Food allergy", "Eczema", "Newborn care"],
-    videoDays: ["Monday", "Tuesday", "Thursday", "Saturday"],
-    consultationFeeCents: 2_000_000,
-    photo: {
-      src: "https://images.unsplash.com/photo-1594824476967-48c8b964273f",
-      width: 800,
-      height: 1000,
-      alt: "Portrait of Dr. Elena Ruiz smiling, wearing teal medical scrubs",
-      credit: "Ocho Artex Media on Unsplash",
-    },
-  },
-  {
-    slug: "daniel-costa",
-    name: "Dr. Daniel Costa",
-    specialty: "Orthopaedic & sports medicine",
-    department: "orthopaedics",
-    yearsExperience: 11,
-    qualifications: ["MD, University of Porto", "Fellowship in Sports & Exercise Medicine", "Member, Orthopaedic Trauma Association"],
-    languages: ["English", "Portuguese"],
-    bio: [
-      "Dr. Costa treats sports injuries and joint pain in people of every age and fitness level. He works closely with our physiotherapists so treatment and rehabilitation follow one plan.",
-      "A former club runner himself, he focuses on getting patients safely back to the activities they love.",
-    ],
-    interests: ["Knee injuries", "Running injuries", "Shoulder pain", "Return to sport"],
-    videoDays: ["Wednesday", "Friday"],
-    consultationFeeCents: 3_000_000,
-    photo: {
-      src: "https://images.unsplash.com/photo-1622253692010-333f2da6031d",
-      width: 800,
-      height: 1000,
-      alt: "Portrait of Dr. Daniel Costa smiling, wearing blue scrubs with a stethoscope",
-      credit: "Bruno Rodrigues on Unsplash",
-    },
-  },
-  {
-    slug: "samuel-adeyemi",
-    name: "Dr. Samuel Adeyemi",
-    specialty: "Consultant neurologist",
-    department: "neurology",
-    yearsExperience: 16,
-    qualifications: ["MBChB, University of Ibadan", "FRCP, Royal College of Physicians", "Fellowship in Headache Medicine"],
-    languages: ["English", "Yoruba", "French"],
-    bio: [
-      "Dr. Adeyemi leads our headache and epilepsy clinics. He takes a detailed history at every first appointment, because the right diagnosis usually starts with listening.",
-      "He also runs our stroke follow-up service, helping patients and families plan recovery and lower the risk of another stroke.",
-    ],
-    interests: ["Migraine", "Epilepsy", "Stroke prevention", "Nerve pain"],
-    videoDays: ["Monday", "Thursday"],
-    consultationFeeCents: 4_000_000,
-  },
-  {
-    slug: "hana-sato",
-    name: "Dr. Hana Sato",
-    specialty: "Cardiologist, heart rhythm",
-    department: "cardiology",
-    yearsExperience: 8,
-    qualifications: ["MD, Keio University", "Board certified in Cardiovascular Disease", "Certified Cardiac Device Specialist"],
-    languages: ["English", "Japanese"],
-    bio: [
-      "Dr. Sato specialises in heart rhythm problems, from occasional palpitations to atrial fibrillation. She reviews rhythm monitor results by video, so many patients don’t need to come in.",
-      "She is passionate about helping patients understand their own heart readings and wearable data.",
-    ],
-    interests: ["Palpitations", "Atrial fibrillation", "Pacemaker follow-up", "Wearable heart data"],
-    videoDays: ["Tuesday", "Wednesday", "Saturday"],
-    consultationFeeCents: 3_500_000,
-  },
-];
+/**
+ * Sample doctors: none. Real doctors are added at /admin/doctors, so the seed never brings back
+ * placeholder profiles. Entries added here are upserted by slug with sample weekly hours.
+ */
+export const seedDoctors: SeedDoctor[] = [];
