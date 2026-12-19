@@ -11,7 +11,7 @@ type DoctorPortraitProps = {
 
 function initials(name: string) {
   return name
-    .replace(/^Dr\.?\s+/, "")
+    .replace(/^(?:Dr|Prof|Professor)\.?\s+/, "")
     .split(/\s+/)
     .map((part) => part[0])
     .join("")

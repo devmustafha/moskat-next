@@ -3,6 +3,7 @@
  * Unsplash License). `src` is the base URL; components/ui/photo.tsx adds sizing parameters.
  */
 export type ImageAsset = {
+  /** Unsplash CDN base URL, or a path under `public/` starting with "/" (served as it is). */
   src: string;
   /** Intrinsic aspect ratio used for layout; the CDN crops to it. */
   width: number;

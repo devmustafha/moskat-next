@@ -3,6 +3,7 @@
  *
  *   npm run auth:create-doctors                 # emails <slug>@moskat.example
  *   npm run auth:create-doctors -- --domain example.org
+ *   npm run auth:create-doctors -- --slug ada-okafor --email ada@moskat.example   # just that profile
  *
  * Every account gets the same first password, read from stdin without echoing (so it never lands
  * in shell history). Doctors can change it under Your account. Meant for development and staging
@@ -25,7 +26,15 @@ try {
   process.loadEnvFile();
 } catch {}
 
-const { values } = parseArgs({ options: { domain: { type: "string", default: "moskat.example" } } });
+const { values } = parseArgs({
+  options: {
+    domain: { type: "string", default: "moskat.example" },
+    /** Only this profile. */
+    slug: { type: "string" },
+    /** The email for the --slug profile, instead of <slug>@<domain>. */
+    email: { type: "string" },
+  },
+});
 const { DATABASE_URL, DATABASE_URL_MAIN, BETTER_AUTH_SECRET, PASSWORD_PEPPER } = process.env;
 if (!DATABASE_URL || !BETTER_AUTH_SECRET || !PASSWORD_PEPPER) {
   throw new Error("Set DATABASE_URL, BETTER_AUTH_SECRET and PASSWORD_PEPPER (see .env.example).");
@@ -33,6 +42,8 @@ if (!DATABASE_URL || !BETTER_AUTH_SECRET || !PASSWORD_PEPPER) {
 if (DATABASE_URL === DATABASE_URL_MAIN) throw new Error("Refusing to create shared-password accounts on production.");
 const domain = values.domain!;
 if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(domain)) throw new Error(`Not a domain: ${domain}`);
+if (values.email !== undefined && values.slug === undefined) throw new Error("--email needs --slug: it names one profile's account.");
+if (values.email !== undefined && !/^[^\s@]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(values.email)) throw new Error("Not an email address.");
 
 /** Reads one line; when interactive, without echoing what's typed. */
 async function readSecret(prompt: string) {
@@ -79,12 +90,14 @@ try {
     const profiles = await db
       .select({ id: doctors.id, slug: doctors.slug, name: doctors.name })
       .from(doctors)
-      .where(and(eq(doctors.isActive, true), isNull(doctors.userId)))
+      .where(and(eq(doctors.isActive, true), isNull(doctors.userId), values.slug === undefined ? undefined : eq(doctors.slug, values.slug)))
       .orderBy(asc(doctors.sortOrder), asc(doctors.name));
-    if (profiles.length === 0) console.log("Every active doctor profile already has an account.");
+    if (profiles.length === 0) {
+      console.log(values.slug === undefined ? "Every active doctor profile already has an account." : `No active profile ${values.slug} without an account.`);
+    }
 
     for (const profile of profiles) {
-      const email = `${profile.slug}@${domain}`.toLowerCase();
+      const email = (values.email ?? `${profile.slug}@${domain}`).toLowerCase();
       const [existing] = await db
         .select({ id: users.id, role: users.role, linkedTo: doctors.id })
         .from(users)

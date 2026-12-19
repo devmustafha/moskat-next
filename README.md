@@ -203,7 +203,9 @@ are `patient` (public sign-up), `doctor` and `admin` (assigned by an admin).
   branch in `DATABASE_URL`, with that environment's pepper. It asks for the password.
 - **Doctor accounts (dev and staging):** `npm run auth:create-doctors` creates an account
   `<slug>@moskat.example` (`--domain` to change it) for every active doctor profile without one,
-  links it, and gives them all the password it asks for. Refuses to run against `DATABASE_URL_MAIN`.
+  links it, and gives them all the password it asks for. `--slug <slug>` limits it to one profile,
+  and `--email <address>` (with `--slug`) picks that account's email. Refuses to run against
+  `DATABASE_URL_MAIN`.
 - **Password hashing** is scrypt N=16384, r=16, p=1 with a pepper (`lib/auth/password.ts`).
   Hashes carry their parameters, so they can be raised later without resetting passwords.
 - **Access check:** `npm run auth:check -- --base-url http://localhost:3000` (or a preview URL)

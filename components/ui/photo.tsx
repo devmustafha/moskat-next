@@ -29,7 +29,8 @@ function imageUrl(image: ImageAsset, width: number, focus: PhotoProps["focus"]) 
 
 /**
  * Responsive photo from the Unsplash CDN. The CDN resizes and crops to the asset's aspect
- * ratio; `srcset` lets the browser pick the smallest file that fits.
+ * ratio; `srcset` lets the browser pick the smallest file that fits. A local image (`src`
+ * starting with "/", from `public/`) is served as it is: no CDN parameters and no `srcset`.
  */
 export function Photo({
   image,
@@ -40,12 +41,13 @@ export function Photo({
   className,
   ...props
 }: PhotoProps) {
+  const local = image.src.startsWith("/");
   const widths = WIDTHS.filter((w) => w <= image.width * 1.6);
   return (
     <img
-      src={imageUrl(image, Math.min(800, image.width), focus)}
-      srcSet={widths.map((w) => `${imageUrl(image, w, focus)} ${w}w`).join(", ")}
-      sizes={sizes}
+      src={local ? image.src : imageUrl(image, Math.min(800, image.width), focus)}
+      srcSet={local ? undefined : widths.map((w) => `${imageUrl(image, w, focus)} ${w}w`).join(", ")}
+      sizes={local ? undefined : sizes}
       width={image.width}
       height={image.height}
       alt={decorative ? "" : image.alt}

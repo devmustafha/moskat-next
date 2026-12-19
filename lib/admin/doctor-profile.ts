@@ -63,7 +63,8 @@ export function profileFormValues(formData: FormData) {
 }
 
 /**
- * The web address for a new profile, from the name: "Dr. Ada Okáfor" → "ada-okafor". Lowercase
+ * The web address for a new profile, from the name: "Dr. Ada Okáfor" → "ada-okafor" (a leading
+ * "Dr." or "Prof." is dropped). Lowercase
  * ASCII letters and digits joined by hyphens; "doctor" if nothing is left.
  */
 export function doctorSlugBase(name: string) {
@@ -71,7 +72,7 @@ export function doctorSlugBase(name: string) {
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    .replace(/^\s*dr(?:\.\s*|\s+)/, "")
+    .replace(/^\s*(?:dr|prof|professor)(?:\.\s*|\s+)/, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, SLUG_MAX)
