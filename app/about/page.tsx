@@ -1,27 +1,25 @@
-import { HandHeart, type LucideIcon, MessagesSquare, ShieldCheck, Users } from "lucide-react";
+import { Activity, ArrowUpRight, Cpu, Database, HandHeart, type LucideIcon, MessagesSquare, ShieldCheck, Users } from "lucide-react";
 import type { Metadata } from "next";
-import { accreditationIcons } from "@/components/shared/accreditation-icons";
 import { CtaBand } from "@/components/shared/cta-band";
-import { ButtonLink } from "@/components/ui/button";
+import { ButtonAnchor } from "@/components/ui/button";
 import { Section } from "@/components/ui/container";
 import { Grid } from "@/components/ui/grid";
 import { IconBadge } from "@/components/ui/icon-badge";
 import { PageHeader } from "@/components/ui/page-header";
-import { Photo } from "@/components/ui/photo";
 import { SectionHeading } from "@/components/ui/section-heading";
-import { listDepartments } from "@/lib/db/queries";
-import { accreditations, stats } from "@/lib/data/trust";
-import { images } from "@/lib/images";
+import { type Achievement, chiefMedicalDirector as cmd, type Stat } from "@/lib/data/about";
 import { getSiteDetails } from "@/lib/site-details-queries";
+import { cn } from "@/lib/utils";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { name } = await getSiteDetails();
   return {
     title: "About us",
-    description: `${name} is a specialist hospital offering in-person and online care, with a team that takes time to listen.`,
+    description: `${name} is a specialist hospital in Ilorin led by ${cmd.name}, a Professor of Medicine and cardiologist with more than two decades of experience.`,
   };
 }
 
+const achievementIcons: Record<Achievement["icon"], LucideIcon> = { database: Database, activity: Activity, cpu: Cpu };
 
 const values: { icon: LucideIcon; title: string; text: string }[] = [
   {
@@ -42,143 +40,196 @@ const values: { icon: LucideIcon; title: string; text: string }[] = [
   {
     icon: ShieldCheck,
     title: "Safety in everything",
-    text: "We follow national standards for quality and safety, and we publish how we’re doing.",
+    text: "We follow national standards for quality and safety in everything we do.",
   },
 ];
 
-function facilitiesFor(departmentCount: number) {
-  return [
-  "24-hour emergency department",
-  `${departmentCount} specialist departments`,
-  "On-site laboratory and imaging",
-  "Day-surgery theatres",
-  "Physiotherapy and rehabilitation gym",
-  "Private video consultation rooms",
-  ];
+/** Figures in a bordered row: value large, label underneath. */
+function StatRow({ stats, className }: { stats: Stat[]; className?: string }) {
+  return (
+    <dl className={cn("grid grid-cols-2 gap-x-6 gap-y-10 border-y border-line-strong py-10 lg:grid-cols-4", className)}>
+      {stats.map((stat) => (
+        <div key={stat.label} className="flex flex-col-reverse justify-end gap-2">
+          <dt className="max-w-[18ch] text-small text-ink-muted">{stat.label}</dt>
+          <dd className="text-h2">{stat.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function ProfileLink({ children }: { children: string }) {
+  return (
+    <ButtonAnchor href={cmd.profileUrl} target="_blank" rel="noopener noreferrer" variant="outline" withIcon={false} className="gap-2 self-start">
+      {children}
+      <ArrowUpRight aria-hidden="true" className="size-4" />
+      <span className="sr-only">(opens LinkedIn in a new tab)</span>
+    </ButtonAnchor>
+  );
 }
 
 export default async function AboutPage() {
-  const [departments, { name }] = await Promise.all([listDepartments(), getSiteDetails()]);
-  const facilities = facilitiesFor(departments.length);
+  const { name } = await getSiteDetails();
   return (
     <>
       <PageHeader
         eyebrow="About us"
         title={
           <>
-            A hospital built around people, <span className="text-ink-subtle">not paperwork.</span>
+            Specialist care in Ilorin, <span className="text-ink-subtle">led by a cardiologist.</span>
           </>
         }
-        description={`For over 30 years, ${name} has cared for families across our community. Today we bring that same care to your home, with video consultations from the specialists you’d see in person.`}
+        description={`${name} is a community-oriented, multi-specialist hospital with online consultations. Our care is led by ${cmd.name}, a Professor of Medicine who has spent more than two decades diagnosing and treating heart disease and training the doctors who do the same.`}
       />
 
-      <section aria-label="Our hospital" className="pb-section">
-        <div className="container-site grid gap-5 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-          <div className="aspect-[4/3] overflow-hidden rounded-panel md:aspect-auto">
-            <Photo image={images.waitingRoom} sizes="(min-width: 50.625rem) 58vw, 100vw" priority />
+      <section aria-labelledby="cmd-title" className="pb-section">
+        <div className="container-site grid gap-10 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] md:items-center lg:gap-16">
+          <div className="aspect-[4/5] overflow-hidden rounded-panel bg-surface md:aspect-[5/6]">
+            <img
+              src={cmd.portrait.src}
+              width={cmd.portrait.width}
+              height={cmd.portrait.height}
+              alt={cmd.portrait.alt}
+              loading="eager"
+              fetchPriority="high"
+              decoding="async"
+              className="h-full w-full object-cover object-top"
+            />
           </div>
-          <div className="grid gap-5">
-            <div className="aspect-[4/3] overflow-hidden rounded-panel">
-              <Photo image={images.hero} sizes="(min-width: 50.625rem) 40vw, 100vw" focus="faces" />
+          <div className="flex flex-col">
+            <p className="text-small font-medium text-brand-700">Meet our {cmd.role}</p>
+            <h2 id="cmd-title" className="mt-3 text-h2">
+              {cmd.name}
+            </h2>
+            <p className="mt-3 text-small text-ink-muted">{cmd.credentials}</p>
+            <div className="mt-8 max-w-copy space-y-5 text-body text-ink-muted">
+              {cmd.bio.map((paragraph) => (
+                <p key={paragraph}>{paragraph}</p>
+              ))}
             </div>
-            <div className="aspect-[4/3] overflow-hidden rounded-panel">
-              <Photo image={images.videoConsultation} sizes="(min-width: 50.625rem) 40vw, 100vw" />
+            <div className="mt-8 flex">
+              <ProfileLink>View his LinkedIn profile</ProfileLink>
             </div>
           </div>
         </div>
       </section>
 
-      <Section tone="surface" aria-labelledby="story-title">
-        <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:gap-16">
-          <h2 id="story-title" className="text-h2">
-            Our story <span className="text-ink-subtle">so far.</span>
-          </h2>
-          <div className="max-w-copy space-y-5 text-body text-ink-muted">
-            <p>
-              {name} opened as a small community clinic with a simple promise: every patient would be
-              seen by someone with the time to listen. As our community grew, so did we, adding specialist
-              departments, an emergency department that never closes, and modern diagnostics under one roof.
-            </p>
-            <p>
-              In recent years we’ve added online consultations, so people can see a specialist without taking a day
-              off work or travelling while unwell. Video visits are run by the same doctors who see patients on our
-              wards, and they share the same record.
-            </p>
-            <p>What hasn’t changed is the promise. Whether you visit us or call from home, you’ll be heard.</p>
-          </div>
-        </div>
-
-        <dl className="mt-12 grid grid-cols-2 gap-x-6 gap-y-10 border-y border-line-strong py-10 md:mt-16 lg:grid-cols-4">
-          {stats.map((stat) => (
-            <div key={stat.label} className="flex flex-col-reverse gap-2">
-              <dt className="max-w-[16ch] text-small text-ink-muted">{stat.label}</dt>
-              <dd className="text-h2">{stat.value}</dd>
-            </div>
-          ))}
-        </dl>
-      </Section>
-
-      <Section aria-labelledby="values-title">
+      <Section tone="surface" aria-labelledby="firsts-title">
         <SectionHeading
-          id="values-title"
+          id="firsts-title"
           title={
             <>
-              What we stand for, <span className="text-ink-subtle">in every appointment.</span>
+              Firsts in African cardiology, <span className="text-ink-subtle">and what comes next.</span>
             </>
           }
+          description="Accurate diagnosis starts with knowing what a healthy heart looks like. Prof. Katibi’s work set that baseline for Nigerians."
         />
-        <Grid cols={4} className="mt-12 md:mt-16">
-          {values.map((value) => (
-            <div key={value.title} className="rounded-card bg-surface p-6 md:p-7">
-              <IconBadge icon={value.icon} className="bg-canvas" />
-              <h3 className="mt-6 text-h4">{value.title}</h3>
-              <p className="mt-2 text-small text-ink-muted">{value.text}</p>
+        <StatRow stats={cmd.highlights} className="mt-12 md:mt-16" />
+        <Grid cols={3} className="mt-12 md:mt-16">
+          {cmd.achievements.map((item) => (
+            <div key={item.title} className="rounded-card bg-canvas p-6 md:p-7">
+              <IconBadge icon={achievementIcons[item.icon]} />
+              <h3 className="mt-6 text-h4">{item.title}</h3>
+              <p className="mt-2 text-small text-ink-muted">{item.text}</p>
             </div>
           ))}
         </Grid>
       </Section>
 
-      <Section tone="surface" aria-labelledby="facilities-title">
-        <SectionHeading
-          id="facilities-title"
-          title="Our hospital and accreditations"
-          description="Everything you need for diagnosis, treatment and recovery is on one site, with free parking and step-free access throughout."
-          action={
-            <ButtonLink href="/departments" variant="outline">
-              Explore departments
-            </ButtonLink>
-          }
-        />
-        <div className="mt-12 grid gap-10 md:mt-16 lg:grid-cols-2 lg:gap-16">
-          <div>
-            <h3 className="text-h4">Facilities</h3>
-            <ul className="mt-4 divide-y divide-line-strong border-y border-line-strong">
-              {facilities.map((facility) => (
-                <li key={facility} className="flex items-center gap-3 py-4 text-small">
-                  <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-500" />
-                  {facility}
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div>
-            <h3 className="text-h4">Accreditations</h3>
-            <ul className="mt-4 divide-y divide-line-strong border-y border-line-strong">
-              {accreditations.map((item) => {
-                const Icon = accreditationIcons[item.icon];
-                return (
-                  <li key={item.title} className="flex gap-3 py-4">
-                    <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-brand-700" strokeWidth={1.75} />
-                    <span className="text-small">
-                      <span className="block font-medium">{item.title}</span>
-                      <span className="text-ink-muted">{item.detail}</span>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+      <Section aria-labelledby="education-title">
+        <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:gap-16">
+          <h2 id="education-title" className="text-h2">
+            Education <span className="text-ink-subtle">and training.</span>
+          </h2>
+          <ol className="divide-y divide-line-strong border-y border-line-strong">
+            {cmd.education.map((item) => (
+              <li key={item.award} className="grid gap-2 py-6 sm:grid-cols-[5rem_minmax(0,1fr)] sm:gap-6">
+                <span className="text-small font-medium text-brand-700">{item.year}</span>
+                <span>
+                  <span className="block text-h4">{item.award}</span>
+                  <span className="mt-1 block text-small text-ink-muted">{item.institution}</span>
+                  {item.note && <span className="mt-2 block text-small text-ink-subtle">{item.note}</span>}
+                </span>
+              </li>
+            ))}
+          </ol>
         </div>
+      </Section>
+
+      <Section tone="surface" aria-labelledby="honours-title">
+        <SectionHeading
+          id="honours-title"
+          title={
+            <>
+              Honours and memberships, <span className="text-ink-subtle">at home and abroad.</span>
+            </>
+          }
+          description="Fellowships of leading colleges of physicians and cardiology societies in the UK, US, Europe and West Africa, and advisory roles on heart disease and hypertension."
+        />
+        <div className="mt-12 grid gap-10 md:mt-16 lg:grid-cols-3 lg:gap-12">
+          {cmd.honours.map((group) => (
+            <div key={group.title}>
+              <h3 className="text-h4">{group.title}</h3>
+              <ul className="mt-4 divide-y divide-line-strong border-y border-line-strong">
+                {group.items.map((item) => (
+                  <li key={item} className="flex items-start gap-3 py-4 text-small">
+                    <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-brand-500" />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section aria-labelledby="research-title">
+        <SectionHeading
+          id="research-title"
+          title={
+            <>
+              Research <span className="text-ink-subtle">and publications.</span>
+            </>
+          }
+          description={cmd.publications.topics}
+          action={<ProfileLink>See his full profile</ProfileLink>}
+        />
+        <StatRow stats={cmd.publications.summary} className="mt-12 md:mt-16" />
+        <div className="mt-12 grid gap-10 md:mt-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:gap-16">
+          <h3 className="text-h4">Books and chapters</h3>
+          <ul className="divide-y divide-line-strong border-y border-line-strong">
+            {cmd.publications.books.map((book) => (
+              <li key={book.title} className="grid gap-2 py-5 sm:grid-cols-[5rem_minmax(0,1fr)] sm:gap-6">
+                <span className="text-small font-medium text-brand-700">{book.year}</span>
+                <span className="text-small">
+                  <span className="block font-medium">{book.title}</span>
+                  <span className="text-ink-muted">{book.detail}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </Section>
+
+      <Section tone="surface" aria-labelledby="hospital-title">
+        <SectionHeading
+          id="hospital-title"
+          title={
+            <>
+              {name}, <span className="text-ink-subtle">in person and online.</span>
+            </>
+          }
+          description={`Under ${cmd.name}’s leadership, our specialists see patients at our hospital in Ilorin and by video wherever you are. This is what you can expect from us.`}
+        />
+        <Grid cols={4} className="mt-12 md:mt-16">
+          {values.map((value) => (
+            <div key={value.title} className="rounded-card bg-canvas p-6 md:p-7">
+              <IconBadge icon={value.icon} />
+              <h3 className="mt-6 text-h4">{value.title}</h3>
+              <p className="mt-2 text-small text-ink-muted">{value.text}</p>
+            </div>
+          ))}
+        </Grid>
       </Section>
 
       <CtaBand />
