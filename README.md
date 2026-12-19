@@ -401,7 +401,8 @@ up to 4,000 characters each). The rules are in `lib/consultation/notes.ts` and a
     and emails. Changes show on the next page load.
   - **Storage:** the single `site_settings` row (migration 0022). Migration 0023 seeds it with
     the placeholder details the site launched with, so **replace them before launch**.
-    Migration 0024 sets the real address and 0025 clears the placeholder travel text.
+    Migrations 0024 and 0026 set the real address and phone numbers, and 0025 clears the
+    placeholder travel text. The email is still a placeholder.
   - **Links:** the map, directions, `tel:` and `mailto:` links are made from what's saved. Admins
     never type a URL.
   - **Rules:** in `lib/site-details.ts`, unit-tested. Booking rules, navigation and the email

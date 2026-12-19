@@ -71,17 +71,16 @@ export type SiteDetails = {
 };
 
 /**
- * The details the site launched with (placeholders: 555-01xx numbers and a .example domain are
- * reserved for fiction). Migration 0022 stores the same values; these are only used if the row is
- * missing.
+ * The hospital's details (the email is still a placeholder: .example domains are reserved for
+ * fiction). Migrations 0023 to 0026 store the same values; these are only used if the row is missing.
  */
 export const DEFAULT_SITE_DETAILS: SiteDetailsInput = {
   name: "Moskat",
   tagline: "Hospital & online care",
   description: "Specialist hospital care in person and online, from a team that takes time to listen.",
-  phone: "+1 (555) 010-0123",
-  emergencyPhone: "+1 (555) 010-0100",
-  publicEmergencyPhone: "911",
+  phone: "+234 813 404 3300",
+  emergencyPhone: "+234 813 404 3300",
+  publicEmergencyPhone: "112",
   email: "hello@moskat.example",
   addressLine1: "Imam Salihu Lane, Off Abdulazeez Attah Road.",
   addressLine2: "Opposite Adabata Junction, Baboko, Ilorin. Kwara State, Nigeria.",

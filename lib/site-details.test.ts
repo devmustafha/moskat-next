@@ -115,7 +115,8 @@ describe("links", () => {
     const site = toSiteDetails({ ...DEFAULT_SITE_DETAILS, addressLine2: "" });
     expect(site.contact.address).toEqual([DEFAULT_SITE_DETAILS.addressLine1]);
     expect(site.contact.email).toEqual({ label: "hello@moskat.example", href: "mailto:hello@moskat.example" });
-    expect(site.contact.publicEmergency).toEqual({ label: "911", href: "tel:911" });
+    expect(site.contact.publicEmergency).toEqual({ label: "112", href: "tel:112" });
+    expect(site.contact.phone).toEqual({ label: "+234 813 404 3300", href: "tel:+2348134043300" });
     expect(site.hours.map((entry) => [entry.key, entry.emergency])).toEqual([
       ["emergency", true],
       ["outpatient", false],
