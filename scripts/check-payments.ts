@@ -10,7 +10,7 @@
  * 4. Cancelling a paid booking: cancelled, and its payment flagged for refund.
  * 5. A payment for a hold that lapsed and was released: flagged for refund, booking stays cancelled.
  *
- *   DATABASE_URL=… npx tsx scripts/check-payments.ts [doctor-slug]
+ *   DATABASE_URL=… npx tsx scripts/check-payments.ts <doctor-slug>   # a doctor with weekly hours
  *
  * Use a development database only: it writes (and deletes) a test account, bookings and payments.
  */
@@ -33,7 +33,8 @@ const url = process.env.DATABASE_URL;
 if (!url) throw new Error("Set DATABASE_URL.");
 
 const CONCURRENT = 10;
-const slug = process.argv[2] ?? "arjun-mehta";
+const slug = process.argv[2];
+if (!slug) throw new Error("Pass the slug of a doctor with weekly hours, e.g. ibraheem-katibi.");
 const run = Date.now().toString(36);
 
 let failures = 0;

@@ -19,7 +19,7 @@ through [Resend](https://resend.com).
 | `npm run typecheck` | Type-check the project                       |
 | `npm test`          | Unit tests (Vitest) for the pure modules in `lib/` |
 | `npm run db:migrate`| Apply migrations in `drizzle/` to `DATABASE_URL` |
-| `npm run db:seed`   | Load the sample departments and doctors      |
+| `npm run db:seed`   | Load the departments (no sample doctors)     |
 | `npm run db:studio` | Browse and edit data (Drizzle Studio)        |
 | `npm run db:generate` | Generate a migration after changing `lib/db/schema.ts` |
 | `npm run db:maintenance` | Run the daily booking clean-up job by hand |
@@ -203,7 +203,9 @@ are `patient` (public sign-up), `doctor` and `admin` (assigned by an admin).
   branch in `DATABASE_URL`, with that environment's pepper. It asks for the password.
 - **Doctor accounts (dev and staging):** `npm run auth:create-doctors` creates an account
   `<slug>@moskat.example` (`--domain` to change it) for every active doctor profile without one,
-  links it, and gives them all the password it asks for. Refuses to run against `DATABASE_URL_MAIN`.
+  links it, and gives them all the password it asks for. `--slug <slug>` limits it to one profile,
+  and `--email <address>` (with `--slug`) picks that account's email. Refuses to run against
+  `DATABASE_URL_MAIN`.
 - **Password hashing** is scrypt N=16384, r=16, p=1 with a pepper (`lib/auth/password.ts`).
   Hashes carry their parameters, so they can be raised later without resetting passwords.
 - **Access check:** `npm run auth:check -- --base-url http://localhost:3000` (or a preview URL)
@@ -243,9 +245,10 @@ Test mode on Preview and Live mode on Production. The callback URL is sent with 
 it needs no dashboard setting. Locally, Paystack can't reach `localhost`: the callback page settles the
 payment anyway, or use a tunnel to test the webhook.
 
-Checks: `npx tsx scripts/check-payments.ts` settles payments concurrently against `DATABASE_URL`
-with Paystack stubbed (idempotency, mismatches, refunds; dev databases only), and
-`npx tsx scripts/check-double-booking.ts` races 20 bookings for one slot.
+Checks: `npx tsx scripts/check-payments.ts <doctor-slug>` settles payments concurrently against
+`DATABASE_URL` with Paystack stubbed (idempotency, mismatches, refunds; dev databases only), and
+`npx tsx scripts/check-double-booking.ts <doctor-slug>` races 20 bookings for one slot. Both need a
+doctor with weekly hours.
 
 ### Video consultations (Agora)
 

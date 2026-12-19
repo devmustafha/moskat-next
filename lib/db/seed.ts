@@ -1,7 +1,7 @@
 /**
  * `npm run db:seed`: load the sample catalogue into DATABASE_URL.
  * Safe to re-run: departments and doctors are upserted by slug, and each seeded doctor's weekly
- * hours are replaced. Bookings are never touched.
+ * hours are replaced. Bookings, and doctors not in the seed, are never touched.
  */
 import { inArray, sql } from "drizzle-orm";
 import { withDb } from "@/lib/db/client";
@@ -59,6 +59,11 @@ await withDb(url, async (db) => {
       .returning({ id: departments.id, slug: departments.slug });
 
     const departmentId = new Map(departmentRows.map((row) => [row.slug, row.id]));
+
+    if (seedDoctors.length === 0) {
+      console.log(`Seeded ${departmentRows.length} departments (no sample doctors).`);
+      return;
+    }
 
     const doctorRows = await tx
       .insert(doctors)

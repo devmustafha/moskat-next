@@ -58,6 +58,9 @@ describe("doctorSlugBase", () => {
     expect(doctorSlugBase("Dr. Ada Okáfor")).toBe("ada-okafor");
     expect(doctorSlugBase("dr  Chidi O'Neil-Eze")).toBe("chidi-o-neil-eze");
     expect(doctorSlugBase("Dr.Hana Sato")).toBe("hana-sato");
+    expect(doctorSlugBase("Prof. Ibraheem Katibi")).toBe("ibraheem-katibi");
+    expect(doctorSlugBase("Professor Ada Okafor")).toBe("ada-okafor");
+    expect(doctorSlugBase("Profumo Bello")).toBe("profumo-bello");
   });
 
   it("keeps a name that only starts with the letters dr", () => {
