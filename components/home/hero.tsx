@@ -49,7 +49,7 @@ export async function Hero() {
         </div>
 
         <div className="relative">
-          <div className="aspect-[4/5] overflow-hidden rounded-panel bg-surface sm:aspect-[16/9] lg:aspect-[8/9]">
+          <div className="aspect-[4/5] overflow-hidden rounded-panel bg-surface sm:aspect-[16/9] lg:aspect-[3/2]">
             <Photo image={images.hero} sizes="(min-width: 75rem) 40vw, 100vw" priority focus="faces" />
           </div>
           {onlineHours && (

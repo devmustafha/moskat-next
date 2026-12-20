@@ -30,7 +30,7 @@ export const images = {
     credit: "Vitaly Gariev on Unsplash",
   },
   waitingRoom: {
-    src: "https://images.unsplash.com/photo-1629909614456-6b1c5c94cecc",
+    src: "/images/home-hero.jpg",
     width: 1200,
     height: 900,
     alt: "A bright, quiet waiting area with teal sofas and a plant",

@@ -13,7 +13,7 @@ export default function HomePage() {
       <DepartmentsSection />
       <DoctorsSection />
       <HowItWorks />
-      <TrustSection />
+      {/* <TrustSection /> */}
       <VisitSection />
       <ArticlesSection />
     </>

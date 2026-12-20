@@ -29,7 +29,7 @@ export function DoctorCard({ doctor, headingLevel: Heading = "h3" }: DoctorCardP
       </Heading>
       <p className="mt-1 text-small text-ink-muted">{doctor.specialty}</p>
 
-      <dl className="mt-4 space-y-1 text-caption">
+      {/* <dl className="mt-4 space-y-1 text-caption">
         <div className="flex flex-wrap gap-x-2">
           <dt className="text-ink-muted">Experience</dt>
           <dd>{doctor.yearsExperience} years</dd>
@@ -38,7 +38,7 @@ export function DoctorCard({ doctor, headingLevel: Heading = "h3" }: DoctorCardP
           <dt className="text-ink-muted">Speaks</dt>
           <dd>{doctor.languages.join(", ")}</dd>
         </div>
-      </dl>
+      </dl> */}
 
       <div className="mt-auto pt-5">
         <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-t pt-4">
