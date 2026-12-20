@@ -39,10 +39,10 @@ export default async function AdminDepartmentsPage() {
                   Name
                   <input name="name" required maxLength={80} defaultValue={department.name} className="field" />
                 </label>
-                <label className="grid gap-2 text-caption font-medium">
+                {/* <label className="grid gap-2 text-caption font-medium">
                   Location
                   <input name="location" required maxLength={120} defaultValue={department.location} className="field" />
-                </label>
+                </label> */}
                 <label className="grid gap-2 text-caption font-medium sm:col-span-2">
                   Summary
                   <textarea name="summary" required maxLength={300} rows={2} defaultValue={department.summary} className="field" />

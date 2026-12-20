@@ -65,41 +65,6 @@ export default async function DepartmentPage({ params }: Props) {
               ))}
             </ul>
           </div>
-
-          <Card className="self-start md:p-8">
-            <IconBadge icon={departmentIcons[department.icon]} size="lg" />
-            <h2 className="mt-6 text-h4">At a glance</h2>
-            <dl className="mt-4 divide-y border-y text-small">
-              <div className="flex items-start gap-3 py-4">
-                <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand-700" strokeWidth={1.75} />
-                <div>
-                  <dt className="font-medium">Where to find us</dt>
-                  <dd className="text-ink-muted">{department.location}</dd>
-                </div>
-              </div>
-              <div className="flex items-start gap-3 py-4">
-                <Video aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-brand-700" strokeWidth={1.75} />
-                <div>
-                  <dt className="font-medium">Video consultations</dt>
-                  <dd className="text-ink-muted">
-                    {department.onlineConsultations ? "Available every day" : "In-person appointments only"}
-                  </dd>
-                </div>
-              </div>
-              <div className="py-4">
-                <dt className="font-medium">Common reasons people see us</dt>
-                <dd className="mt-3">
-                  <ul className="flex flex-wrap gap-2">
-                    {department.conditions.map((condition) => (
-                      <li key={condition} className="rounded-full bg-surface px-3 py-1.5 text-caption">
-                        {condition}
-                      </li>
-                    ))}
-                  </ul>
-                </dd>
-              </div>
-            </dl>
-          </Card>
         </div>
       </Section>
 

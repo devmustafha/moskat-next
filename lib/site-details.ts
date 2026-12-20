@@ -75,7 +75,7 @@ export type SiteDetails = {
  * fiction). Migrations 0023 to 0026 store the same values; these are only used if the row is missing.
  */
 export const DEFAULT_SITE_DETAILS: SiteDetailsInput = {
-  name: "Moskat",
+  name: "Moskat Hospital",
   tagline: "Hospital & online care",
   description: "Specialist hospital care in person and online, from a team that takes time to listen.",
   phone: "+234 813 404 3300",
