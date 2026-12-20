@@ -1,6 +1,7 @@
 /**
- * Photography for the marketing pages, served from Unsplash's CDN (free to use under the
- * Unsplash License). `src` is the base URL; components/ui/photo.tsx adds sizing parameters.
+ * Photography for the marketing pages: the hospital's own photos from `public/images/`, and
+ * Unsplash CDN photos (free to use under the Unsplash License), whose base URL
+ * components/ui/photo.tsx extends with sizing parameters.
  */
 export type ImageAsset = {
   /** Unsplash CDN base URL, or a path under `public/` starting with "/" (served as it is). */
@@ -13,12 +14,13 @@ export type ImageAsset = {
 };
 
 export const images = {
+  /** The banner from the hospital's previous website (moskathospital.com). */
   hero: {
-    src: "https://images.unsplash.com/photo-1631815590058-860e4f83c1e8",
-    width: 1200,
-    height: 1350,
-    alt: "A smiling nurse in blue scrubs checks a patient's blood pressure while she smiles back",
-    credit: "CDC on Unsplash",
+    src: "/images/home-hero.jpg",
+    width: 1600,
+    height: 900,
+    alt: "A doctor checks a patient's blood pressure at his bedside while two colleagues review his notes",
+    credit: "Moskat Specialist Hospital",
   },
   videoConsultation: {
     src: "https://images.unsplash.com/photo-1758691461932-d0aa0ebf6b31",
